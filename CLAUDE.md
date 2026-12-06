@@ -1,0 +1,136 @@
+# CLAUDE.md
+
+Course Portal is a learning management system (LMS) for educational institutions. Students watch course videos, confirm units, and submit assignments. Admins manage users, organizations, groups, submissions and reports.
+
+## Language & UI
+
+- The UI is **Hebrew, RTL** (`<html lang="he">`). All user-facing text goes in Hebrew: labels, toasts, API error messages shown to users, and emails.
+- Code identifiers and comments can be in English. Existing code mixes in Hebrew comments, which is fine.
+
+## Commands
+
+```bash
+npm run dev          # dev server at http://localhost:3000
+npm run build        # production build (also the main type-check)
+npm run lint         # ESLint (next config)
+npm test             # vitest --run
+npm run test:watch   # vitest watch
+npm run check-env    # verify required env vars
+```
+
+## Stack
+
+Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind CSS 4, Supabase (Postgres + RLS, Auth, Storage), nodemailer, Vitest + Testing Library + fast-check.
+
+## Architecture
+
+```
+app/
+  api/admin/*     admin endpoints (admin / org_admin)
+  api/user/*      user endpoints (profile, check-ip-access)
+  api/course/*    course endpoints (video-views, group-deadline)
+  admin/*         admin panel pages
+  course/*        student course pages
+  components/     shared components
+lib/
+  supabase.ts          supabase (anon, client-safe), supabaseAdmin / getSupabaseAdmin() (service role, server only), rlsSupabase
+  supabase-server.ts   getAuthenticatedUser(request), createServerSupabaseClient(request)
+  auth-utils.ts        client side: getSupabaseToken, fetchWithAuth, createAuthHeaders
+  utils/api-helpers.ts client side: authenticatedFetch, authenticatedFetchJson
+  utils/admin-auth.ts  requireAdminAuth / requireSystemAdminAuth for API routes
+  services/            business logic (assignments, files, email, groups, orgs, users, video views...)
+  middleware/rate-limit.ts  rateLimiters
+  types/               database.types.ts (generated from Supabase), submission-status.ts...
+  env.ts               typed env getters
+supabase/
+  schema.sql           consolidated DB schema (see the Database section)
+  migrations/          new SQL changes not yet in schema.sql
+  migrations-archive/  history only; do not edit
+```
+
+### Authentication
+
+- The Supabase session lives in **localStorage, not cookies**. Server code (middleware, Server Components) cannot see the session.
+- Client code calls APIs with a Bearer token through `fetchWithAuth` or `authenticatedFetch`.
+- API routes authenticate with `getAuthenticatedUser(request)` from `lib/supabase-server.ts`.
+- `middleware.ts` does nothing on purpose. Logic that needs the user (for example IP restriction) runs client-side through an API check. See `app/course/page.tsx` and `/api/user/check-ip-access`.
+- Users log in with Google OAuth or email/password. Admins add users in one of two ways:
+  - Direct creation: the user can log in immediately.
+  - Invitation: a token link to `/accept-invitation`.
+
+### Roles & data scoping
+
+- Roles are stored in `user_profile.role`: `student`, `instructor`, `moderator`, `org_admin`, `admin`.
+- Hierarchy: **organization → group → user**.
+  - `user_profile` has `organization_id` and a group.
+  - A group belongs to exactly one organization.
+  - A user can only be in a group of their own organization.
+  - A group with users assigned to it cannot be deleted. This is enforced by DB triggers.
+- `admin`: full access to everything.
+- `org_admin`: same admin screens and endpoints, but **every query must be filtered to their `organization_id`**. Any new admin endpoint has to handle both roles.
+- Groups also carry per-group settings, such as `course_deadline` and IP restriction (`ip_restriction_enabled` + `group_ip_allowlist`).
+
+### API route pattern (admin)
+
+```ts
+import { requireAdminAuth } from '@/lib/utils/admin-auth';
+
+export async function GET(request: NextRequest) {
+  try {
+    const { user, profile, supabase } = await requireAdminAuth(request); // throws NextResponse on 401/403
+    let query = supabase.from('...').select('...');
+    if (profile.role === 'org_admin') { /* filter by profile.organization_id */ }
+    ...
+  } catch (e) {
+    if (e instanceof NextResponse) return e;
+    return NextResponse.json({ error: '...' }, { status: 500 });
+  }
+}
+```
+
+- Use `requireSystemAdminAuth` for operations that are for `admin` only.
+- Some older routes inline the same check by hand (fetch `user_profile`, then check the role). Prefer the helper in new code.
+- Use `getSupabaseAdmin()` (service role, bypasses RLS) **only on the server**, and only after you have checked authorization yourself.
+
+### Database
+
+- Every table has RLS. When you add a table, add policies for the owner (`auth.uid() = user_id`), for `admin`, and for `org_admin`.
+  - The `org_admin` policies use the SQL helpers `is_admin()`, `has_role()` and `is_same_organization()`.
+- `supabase/schema.sql` is the source of truth for the DB structure. It may lag behind: also check `supabase/migrations/`, which holds newer changes (groups deadline, IP restriction, feedback).
+- Schema changes are applied by hand in the Supabase SQL editor. For a DB change:
+  1. Write an idempotent SQL file (`IF NOT EXISTS`) in `supabase/migrations/`.
+  2. Update `lib/types/database.types.ts` if needed.
+  3. Tell the user that the SQL must be run in Supabase.
+- Core tables: `user_profile`, `organizations`, `groups`, `user_invitations`, `units`, `lessons`, `lesson_files`, `assignments`, `assignment_submissions`, `submission_files`, `submission_comments`, `course_acknowledgments`, `video_views`, `course_grades`, `feedback`, `rls_audit_log`, `system_logs`.
+- Storage bucket: `assignment-submissions`.
+
+### Submissions
+
+- Statuses come from `lib/types/submission-status.ts` (`submitted`, `approved`, `needs_revision`). Use the enum and its Hebrew label and style helpers. Never hardcode status strings.
+
+## Conventions
+
+- Use the `@/` import alias (it maps to the project root).
+- Naming:
+  - Components: PascalCase. Admin components start with `Admin`, forms end with `Form`.
+  - Utilities: kebab-case.
+  - API routes: kebab-case folders containing `route.ts`.
+- Components are Server Components by default. Add `'use client'` only when the component needs interactivity.
+- Put DB and business logic in `lib/services/`, not directly in components.
+- Tests go next to the source file (`*.test.ts`) or in `__tests__/`. Use fast-check for property-based tests of pure logic (example: `lib/utils/ip-utils.test.ts`).
+
+## Environment variables
+
+`.env.local` (gitignored) holds:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SECRET_KEY` (service role, server only)
+- `NEXT_PUBLIC_SITE_URL`
+- `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`
+- `FEEDBACK_EMAIL`
+
+## Notes
+
+- `app/api/admin/` contains many legacy debug and check endpoints (`debug-*`, `check-*`, `test-*`, `run-migration`). Don't use them as patterns, and don't add new ones.
+- Additional docs (mostly Hebrew) are in `docs/`: setup (email, storage, assignments), guides (auth, roles, bulk import, email broadcast), and security.
