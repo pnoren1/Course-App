@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { getAuthenticatedUser } from '@/lib/supabase-server';
-import { VALID_SUBMISSION_STATUSES } from '@/lib/types/submission-status';
+import { SubmissionStatus, VALID_SUBMISSION_STATUSES } from '@/lib/types/submission-status';
+import { notifyRevisionRequired } from '@/lib/services/submissionNotifications';
 
 export async function POST(request: NextRequest) {
   try {
@@ -86,6 +87,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Remember which submissions weren't already in needs_revision, to notify only on transition
+    let newlyNeedsRevision: Array<string | number> = [];
+    if (status === SubmissionStatus.NEEDS_REVISION) {
+      const { data: previous } = await supabaseAdmin
+        .from('assignment_submissions')
+        .select('id, status')
+        .in('id', submissionIds);
+      newlyNeedsRevision = (previous || [])
+        .filter(s => s.status !== SubmissionStatus.NEEDS_REVISION)
+        .map(s => s.id);
+    }
+
     // Update all submissions using admin client (bypasses RLS)
     const { data, error } = await supabaseAdmin
       .from('assignment_submissions')
@@ -107,7 +120,9 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
-    return NextResponse.json({ 
+    await notifyRevisionRequired(supabaseAdmin, newlyNeedsRevision);
+
+    return NextResponse.json({
       success: true,
       updatedCount: data?.length || 0,
       submissions: data 

@@ -616,6 +616,56 @@ class EmailService {
     }
   }
 
+  async sendRevisionRequiredEmail(data: {
+    email: string;
+    userName: string | null;
+    assignmentTitle: string;
+    comment: string | null;
+    siteUrl: string;
+  }): Promise<boolean> {
+    try {
+      const transporter = await this.getTransporter();
+      const config = this.getEmailConfig();
+
+      const greeting = data.userName ? `שלום ${data.userName},` : 'שלום,';
+      const lines = [
+        greeting,
+        '',
+        `לתשומת ליבך, ההגשה שלך למטלה "${data.assignmentTitle}" סומנה כדורשת תיקון.`,
+      ];
+      if (data.comment) {
+        lines.push('', 'הערת המרצה:', data.comment);
+      }
+      lines.push(
+        '',
+        'יש להיכנס לפורטל, לעיין בהערות ולהגיש את המטלה מחדש.',
+        `לכניסה: ${data.siteUrl}/login`
+      );
+      const message = lines.join('\n');
+
+      const escapeHtml = (s: string) =>
+        s.replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+
+      const mailOptions = {
+        from: `"קורס AWS - פלטפורמת למידה" <${config.user}>`,
+        to: data.email,
+        subject: `נדרש תיקון במטלה: ${data.assignmentTitle}`,
+        html: this.generateBulkEmailHTML(escapeHtml(message), data.siteUrl),
+        text: message,
+      };
+
+      await transporter.sendMail(mailOptions);
+      return true;
+    } catch (error) {
+      console.error('Error sending revision required email:', error);
+      return false;
+    }
+  }
+
   async testEmailConnection(): Promise<boolean> {
     try {
       const transporter = await this.getTransporter();

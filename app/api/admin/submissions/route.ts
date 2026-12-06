@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { getAuthenticatedUser } from '@/lib/supabase-server';
-import { VALID_SUBMISSION_STATUSES } from '@/lib/types/submission-status';
+import { SubmissionStatus, VALID_SUBMISSION_STATUSES } from '@/lib/types/submission-status';
+import { notifyRevisionRequired } from '@/lib/services/submissionNotifications';
 
 export async function GET(request: NextRequest) {
   try {
@@ -175,6 +176,13 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    // Remember previous status so we only notify on an actual transition
+    const { data: previous } = await supabaseAdmin
+      .from('assignment_submissions')
+      .select('status')
+      .eq('id', submissionId)
+      .single();
+
     // Update submission using admin client (bypasses RLS)
     const { data, error } = await supabaseAdmin
       .from('assignment_submissions')
@@ -196,6 +204,10 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ 
         error: `Failed to update submission status: ${error.message || error.code || 'Unknown error'}` 
       }, { status: 500 });
+    }
+
+    if (status === SubmissionStatus.NEEDS_REVISION && previous?.status !== SubmissionStatus.NEEDS_REVISION) {
+      await notifyRevisionRequired(supabaseAdmin, [submissionId]);
     }
 
     return NextResponse.json({ submission: data });
