@@ -84,22 +84,22 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
   if (!isOpen) return null;
 
   return (
-    <div className={`mt-6 p-6 rounded-2xl border shadow-sm ${
-      isLab 
-        ? "bg-gradient-to-br from-orange-50 to-slate-50 border-orange-200" 
-        : "bg-gradient-to-br from-slate-50 to-zinc-50 border-slate-200"
+    <div className={`mt-4 p-4 sm:p-5 rounded-xl border ${
+      isLab
+        ? "bg-orange-50/40 border-orange-200"
+        : "bg-slate-50 border-slate-200"
     }`}>
       {/* LAB Header */}
       {isLab && (
-        <div className="mb-6 pb-4 border-b border-orange-200">
+        <div className="mb-5 pb-4 border-b border-orange-200/70">
           <div className="flex items-center gap-3">
-            <div className="inline-flex items-center justify-center w-10 h-10 bg-gradient-to-br from-orange-100 to-orange-50 border border-orange-200 rounded-xl">
+            <div className="inline-flex items-center justify-center w-10 h-10 bg-orange-100 rounded-xl">
               <svg className="w-5 h-5 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.78 0-2.678-2.153-1.415-3.414l5-5A2 2 0 009 9.586V5L8 4z" />
               </svg>
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-orange-900">מעבדה מעשית</h3>
+              <h3 className="text-base font-semibold text-orange-900">מעבדה מעשית</h3>
               <p className="text-sm text-orange-700">תרגול מעשי עם הוראות שלב אחר שלב</p>
             </div>
           </div>
@@ -107,12 +107,12 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
       )}
 
       {/* Content Layout - Stack video and description */}
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* Video Content */}
         {hasVideo && (
           <div>
             <div className="relative">
-              <div className="w-full aspect-video rounded-xl overflow-hidden shadow-lg bg-black border border-slate-200">
+              <div className="w-full aspect-video rounded-lg overflow-hidden shadow-md bg-black ring-1 ring-black/5">
                 <iframe
                   src={lesson.embedUrl}
                   className="w-full h-full"
@@ -123,72 +123,49 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
               </div>
             </div>
             
-            <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
-              <div className="flex items-center gap-2">
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
-                </svg>
-                <span className="font-medium">{isLab ? "צפה בהדגמה" : "צפה בשיעור"}</span>
-              </div>
-              <div className="text-xs text-slate-500">
-                <span>לחץ על מסך מלא לחוויה טובה יותר</span>
-              </div>
-            </div>
-
             {/* Audio Help Link */}
             {/* <AudioHelpLink /> */}
 
             {/* Internet Requirements Note */}
-            <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mt-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="inline-flex items-center justify-center w-8 h-8 bg-amber-100 rounded-lg flex-shrink-0 mt-0.5">
-                    <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-semibold text-amber-900 mb-1">
-                      דרישות אינטרנט לצפייה בשיעורים
-                    </h4>
-                    <p className="text-xs text-amber-800 leading-relaxed">
-                      חיבור יציב במהירות של 5 Mbps לפחות, ומומלץ 10 Mbps ומעלה לקבלת חוויית צפייה מיטבית. חיבור סלולרי או קליטה חלשה עלולים לגרום לעצירות ולטעינה איטית של הסרטונים.
-                    </p>
-                  </div>
-                </div>
-                <a
-                  href="https://www.speedtest.net/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white px-3 py-2 rounded-lg text-xs font-medium transition-colors flex-shrink-0"
-                >
-                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                  בדוק מהירות
-                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                  </svg>
-                </a>
+            <div className="mt-3 flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 rounded-lg bg-amber-50/70 ring-1 ring-amber-200/70 px-4 py-3">
+              <div className="flex items-start gap-2.5">
+                <svg className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+                </svg>
+                <p className="text-xs text-amber-900 leading-relaxed">
+                  <span className="font-semibold">דרישות אינטרנט לצפייה בשיעורים: </span>
+                  חיבור יציב במהירות של 5 Mbps לפחות, ומומלץ 10 Mbps ומעלה לקבלת חוויית צפייה מיטבית. חיבור סלולרי או קליטה חלשה עלולים לגרום לעצירות ולטעינה איטית של הסרטונים.
+                </p>
               </div>
+              <a
+                href="https://www.speedtest.net/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-amber-800 hover:text-amber-950 bg-white/80 hover:bg-white ring-1 ring-amber-200 px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex-shrink-0"
+              >
+                בדוק מהירות
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </a>
             </div>
           </div>
         )}
 
         {/* Written Lesson Content (Markdown) */}
         {hasTextContent && (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+          <div className="bg-white rounded-lg border border-slate-200 p-5 sm:p-6">
             <MarkdownContent content={lesson.content!} />
           </div>
         )}
 
         {/* Files Section */}
         {files.length > 0 && (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-            <h4 className={`text-base font-semibold mb-4 flex items-center gap-2 ${
+          <div className="bg-white rounded-lg border border-slate-200 p-5 sm:p-6">
+            <h4 className={`text-sm font-semibold mb-3 flex items-center gap-2 ${
               isLab ? "text-orange-900" : "text-slate-900"
             }`}>
-              <svg className="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
               </svg>
               קבצים להורדה
@@ -203,11 +180,11 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
                 טוען קבצים...
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {files.map((file) => (
-                  <div key={file.id} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors duration-200">
+                  <div key={file.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors duration-200">
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="inline-flex items-center justify-center w-8 h-8 bg-gradient-to-br from-slate-100 to-slate-50 border border-slate-200 rounded-lg">
+                      <div className="inline-flex items-center justify-center w-8 h-8 bg-white ring-1 ring-slate-200 rounded-lg flex-shrink-0">
                         <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
@@ -225,7 +202,7 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
                       href={file.file_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-indigo-50 to-indigo-25 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-medium hover:from-indigo-100 hover:to-indigo-50 transition-all duration-200"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors flex-shrink-0"
                     >
                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -241,11 +218,11 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
 
         {/* Instructions/Description Section */}
         {hasDescription && (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-            <h4 className={`text-base font-semibold mb-4 flex items-center gap-2 ${
+          <div className="bg-white rounded-lg border border-slate-200 p-5 sm:p-6">
+            <h4 className={`text-sm font-semibold mb-3 flex items-center gap-2 ${
               isLab ? "text-orange-900" : "text-slate-900"
             }`}>
-              <svg className="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
               {isLab ? "הוראות ביצוע" : "תיאור השיעור"}
@@ -272,7 +249,7 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
 
         {/* No Content State */}
         {!hasVideo && !hasTextContent && !hasDescription && (
-          <div className="flex items-center justify-center py-12 text-slate-500 bg-white rounded-xl border border-slate-200 shadow-sm">
+          <div className="flex items-center justify-center py-12 text-slate-500 bg-white rounded-lg border border-dashed border-slate-300">
             <div className="text-center">
               <svg className="w-10 h-10 mx-auto mb-3 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />

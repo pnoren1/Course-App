@@ -111,60 +111,67 @@ export default function UnitSection({
 
   const totalDuration = calculateTotalDuration(unit.lessons);
 
+  const toggle = () => onToggleUnit(unitOpen ? null : unit.id);
+
   return (
     <section
       key={unit.id}
-      className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden"
+      className={`bg-white rounded-2xl border overflow-hidden transition-shadow duration-200 ${
+        unitOpen ? "border-slate-300 shadow-md" : "border-slate-200 shadow-sm hover:shadow"
+      }`}
       aria-labelledby={`unit-${unit.id}-title`}
     >
       <div
-        className={`flex items-center justify-between p-6 cursor-pointer transition-all duration-200 border-r-4 ${
-          unitOpen 
-            ? "bg-gradient-to-l from-indigo-50 to-slate-50 border-r-indigo-400 border-b border-indigo-100" 
-            : "hover:bg-slate-50 border-r-slate-200"
+        className={`flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300 ${
+          unitOpen ? "bg-slate-50/80 border-b border-slate-200" : "hover:bg-slate-50/60"
         }`}
         role="button"
         tabIndex={0}
-        onClick={() => {
-          const next = unitOpen ? null : unit.id;
-          onToggleUnit(next);
+        aria-expanded={unitOpen}
+        aria-controls={`unit-${unit.id}-panel`}
+        onClick={toggle}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle();
+          }
         }}
       >
-        <div className="flex items-center gap-4">
-          <div className={`flex items-center justify-center w-14 h-10 rounded-xl font-medium text-sm transition-all duration-200 ${
-            unitOpen 
-              ? "bg-gradient-to-r from-indigo-50 to-blue-50 text-indigo-700 border border-indigo-200 shadow-sm" 
-              : "bg-gradient-to-r from-indigo-25 to-blue-25 text-indigo-600 border border-indigo-150 hover:border-indigo-200 hover:shadow-sm"
+        <div className="flex items-start gap-4 min-w-0">
+          <div className={`flex-shrink-0 flex items-center justify-center w-14 h-10 rounded-xl text-sm font-semibold transition-colors duration-200 ${
+            unitOpen
+              ? "bg-indigo-600 text-white"
+              : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100"
           }`}>
             יח׳ {unit.order}
           </div>
 
-          <div>
-            <h2 id={`unit-${unit.id}-title`} className="text-lg font-semibold text-slate-900 mb-1">
+          <div className="min-w-0">
+            <h2 id={`unit-${unit.id}-title`} className="text-lg font-semibold text-slate-900 leading-snug">
               {unit.title}
             </h2>
             {unit.description && (
-              <p className="text-sm text-slate-600 leading-relaxed max-w-2xl whitespace-pre-line">
+              <p className="mt-1 text-sm text-slate-600 leading-relaxed max-w-2xl whitespace-pre-line">
                 {unit.description}
               </p>
             )}
-            <div className="flex items-center gap-4 mt-2">
-              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                 </svg>
                 {unit.lessons.length} שיעורים
               </span>
-              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <span className="inline-flex items-center gap-1.5">
+                <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 {totalDuration}
               </span>
               {/* Assignment indicator */}
               {unit.assignments && unit.assignments.length > 0 && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <span className="inline-flex items-center gap-1.5">
+                  <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                   {unit.assignments.length} מטלות
@@ -174,31 +181,22 @@ export default function UnitSection({
           </div>
         </div>
 
-        <button
-          className={`inline-flex items-center justify-center w-10 h-10 rounded-xl transition-all duration-200 border ${
-            unitOpen 
-              ? "bg-indigo-100 text-indigo-600 rotate-90 border-indigo-200" 
-              : "bg-slate-100 text-slate-500 hover:bg-slate-200 border-slate-200"
+        <span
+          className={`flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-full transition-all duration-200 ${
+            unitOpen ? "bg-indigo-50 text-indigo-600 rotate-180" : "text-slate-400"
           }`}
-          aria-expanded={unitOpen}
-          aria-controls={`unit-${unit.id}-panel`}
-          onClick={(e) => {
-            e.stopPropagation();
-            const next = unitOpen ? null : unit.id;
-            onToggleUnit(next);
-          }}
+          aria-hidden
         >
-          <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
-            <path d="M6 4l8 6-8 6V4z" />
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
           </svg>
-          <span className="sr-only">{unitOpen ? "סגור יחידה" : "פתח יחידה"}</span>
-        </button>
+        </span>
       </div>
 
       {unitOpen && (
-        <div id={`unit-${unit.id}-panel`} className="bg-slate-25">
+        <div id={`unit-${unit.id}-panel`} >
           {/* Lessons */}
-          <ol className="divide-y divide-slate-200">
+          <ol className="divide-y divide-slate-100">
             {unit.lessons.map((lesson) => {
               const isLocked = lesson.locked ?? true;
               const duration = lesson.duration ?? "—";
@@ -240,12 +238,12 @@ export default function UnitSection({
 
           {/* Assignments Section */}
           {((unit.assignments && unit.assignments.length > 0) || loadingAssignments) && (
-            <div className="border-t border-slate-200 bg-slate-50 p-6">
+            <div className="border-t border-slate-200 bg-slate-50/70 p-5 sm:p-6">
               <div className="mb-4">
-                <h3 className="text-lg font-semibold text-slate-900 mb-2">
-                  📝 מטלות היחידה
+                <h3 className="text-base font-semibold text-slate-900 mb-1">
+                  מטלות היחידה
                 </h3>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-slate-500">
                   מטלות שיש להגיש עבור יחידה זו
                 </p>
               </div>

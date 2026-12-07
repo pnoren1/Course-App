@@ -50,7 +50,7 @@ export default function MiniSubmissionStatus({ userId, className = '', onToggleD
   if (loading) {
     return (
       <button 
-        className={`inline-flex items-center gap-2 px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-sm transition-colors ${className}`}
+        className={`inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm transition-colors ${className}`}
         disabled
       >
         <div className="w-4 h-4 bg-gray-200 rounded animate-pulse"></div>
@@ -67,29 +67,27 @@ export default function MiniSubmissionStatus({ userId, className = '', onToggleD
     return `${submittedCount}/${totalCount} מטלות`;
   };
 
-  const getStatusIcon = () => {
-    if (totalCount === 0) return '📝';
-    // if (submittedCount === 0) return '🚀';
-    if (submittedCount === totalCount) return '🎉';
-    return '📊';
-  };
-
-  const getButtonStyle = () => {
-    if (submittedCount === totalCount) {
-      return 'bg-green-50 hover:bg-green-100 border-green-200 text-green-700';
-    }
-    return 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700';
-  };
+  const isComplete = totalCount > 0 && submittedCount === totalCount;
+  const percent = Math.round(submissionRate);
 
   return (
-    <button 
+    <button
       onClick={onToggleDetails}
-      className={`inline-flex items-center gap-2 px-3 py-1.5 border rounded-lg text-sm font-medium transition-all duration-200 hover:shadow-sm ${getButtonStyle()} ${className}`}
+      className={`inline-flex items-center gap-2.5 px-3 py-1.5 bg-white border rounded-lg text-sm font-medium transition-colors hover:bg-slate-50 ${
+        isComplete ? 'border-emerald-200 text-emerald-700' : 'border-slate-200 text-slate-700'
+      } ${className}`}
       title="לחץ לצפייה בפרטי ההתקדמות"
     >
-      <span>{getStatusIcon()}</span>
-      <span>{getDisplayText()}</span>
-      <svg className="w-3 h-3 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      {totalCount > 0 && (
+        <span className="relative w-14 h-1.5 rounded-full bg-slate-100 overflow-hidden" aria-hidden>
+          <span
+            className={`absolute inset-y-0 right-0 rounded-full ${isComplete ? 'bg-emerald-500' : 'bg-indigo-500'}`}
+            style={{ width: `${percent}%` }}
+          />
+        </span>
+      )}
+      <span className="tabular-nums">{getDisplayText()}</span>
+      <svg className="w-3 h-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
       </svg>
     </button>

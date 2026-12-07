@@ -17,7 +17,7 @@ export default function DeadlineBanner({ deadline }: DeadlineBannerProps) {
 
   if (isPassed) {
     return (
-      <div className="mb-6 rounded-xl border border-red-300 bg-red-50 px-5 py-4 shadow-sm" role="alert">
+      <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4" role="alert">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 flex-shrink-0 w-8 h-8 bg-red-100 rounded-full flex items-center justify-center">
             <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -54,7 +54,7 @@ export default function DeadlineBanner({ deadline }: DeadlineBannerProps) {
     : 'bg-blue-100 text-blue-700 border-blue-200';
 
   return (
-    <div className={`mb-6 rounded-xl border ${colorClasses} px-5 py-4 shadow-sm`} role="note">
+    <div className={`mb-6 rounded-xl border ${colorClasses} px-5 py-4`} role="note">
       <div className="flex items-start gap-3">
         <div className={`mt-0.5 flex-shrink-0 w-8 h-8 ${iconBg} rounded-full flex items-center justify-center`}>
           <svg className={`w-5 h-5 ${iconColor}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -62,7 +62,7 @@ export default function DeadlineBanner({ deadline }: DeadlineBannerProps) {
               d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
           </svg>
         </div>
-          <div className="flex-1">
+        <div className="flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className={`text-base font-semibold ${titleColor}`}>
               תאריך יעד לסיום הקורס: {hebrew} <span className={`font-normal text-sm ${subColor}`}>({gregorian})</span>
