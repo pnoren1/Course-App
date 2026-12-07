@@ -41,7 +41,7 @@ export default function CourseHeader({ onSignOut, userRoleData, onToggleSubmissi
                 </svg>
               </div>
               <div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2 tracking-tight">קורס AWS</h1>
+                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2 tracking-tight">Developing On AWS</h1>
                 {/* <p className="text-base text-slate-600 leading-relaxed mb-3">שיעורים מוקלטים — צפייה בסדר קבוע</p> */}
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-emerald-50 text-emerald-700 rounded-full text-xs font-medium ring-1 ring-emerald-200">
