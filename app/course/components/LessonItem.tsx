@@ -3,6 +3,7 @@
 import React from "react";
 import type { Lesson } from "../types";
 import LessonPanel from "./LessonPanel";
+import { LessonType } from "@/lib/types/lesson-type";
 
 type Props = {
   lesson: Lesson;
@@ -14,6 +15,7 @@ type Props = {
   onSetOpenUnit: (id: number | string) => void;
   userId?: string;
   isWatched?: boolean;
+  onViewed?: () => void;
 };
 
 export default function LessonItem({
@@ -26,7 +28,10 @@ export default function LessonItem({
   onSetOpenUnit,
   userId,
   isWatched = false,
+  onViewed,
 }: Props) {
+  const isText = lesson.lessonType === LessonType.TEXT;
+
   const handleClick = () => {
     if (isLocked) return;
     onToggleLesson(isOpen ? null : lesson.id);
@@ -68,7 +73,7 @@ export default function LessonItem({
             }`}
             aria-hidden
           >
-            {lesson.order}
+            {lesson.displayNumber ?? lesson.order}
           </div>
 
           <div className="min-w-0 flex-1">
@@ -81,12 +86,20 @@ export default function LessonItem({
               {isWatched && !isLocked && (
                 <span 
                   className="inline-flex items-center justify-center w-5 h-5 bg-green-500 text-white rounded-full"
-                  title="נצפה"
-                  aria-label="שיעור נצפה"
+                  title={isText ? "נקרא" : "נצפה"}
+                  aria-label={isText ? "שיעור נקרא" : "שיעור נצפה"}
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={3}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
+                </span>
+              )}
+              {isText && (
+                <span className="inline-flex items-center gap-1 px-2 py-1 bg-gradient-to-r from-emerald-100 to-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-xs font-semibold">
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                  </svg>
+                  קריאה
                 </span>
               )}
               {lesson.is_lab && (
@@ -99,12 +112,14 @@ export default function LessonItem({
               )}
             </div>
             <div className="flex items-center gap-4 text-sm text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                משך: <span className="font-medium">{duration}</span>
-              </span>
+              {(!isText || lesson.duration) && (
+                <span className="flex items-center gap-1.5">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  {isText ? "זמן קריאה" : "משך"}: <span className="font-medium">{duration}</span>
+                </span>
+              )}
               {isOpen && (
                 <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-medium border ${
                   lesson.is_lab 
@@ -156,7 +171,7 @@ export default function LessonItem({
 
       {isOpen && (
         <div id={`lesson-panel-${lesson.id}`}>
-          <LessonPanel lesson={lesson} isOpen={isOpen} userId={userId} />
+          <LessonPanel lesson={lesson} isOpen={isOpen} userId={userId} onVideoWatched={onViewed} />
         </div>
       )}
     </li>

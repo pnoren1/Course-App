@@ -94,15 +94,27 @@ export async function GET(request: NextRequest) {
 
 ### Database
 
+- **The Supabase DB is shared by local development and production.** Any write made while running locally (admin screens, scripts, testing as a student) is immediately live for real students. So:
+  - Schema changes must be additive and backward compatible with the code currently deployed (new nullable columns, or columns with a default). Never rename or drop a column that the deployed code still reads.
+  - Don't change existing rows (for example lesson `order`, `embedUrl`) as a side effect of a feature. Ask first.
+  - Test student flows only with a test user (opening a lesson writes to `video_views`).
 - Every table has RLS. When you add a table, add policies for the owner (`auth.uid() = user_id`), for `admin`, and for `org_admin`.
   - The `org_admin` policies use the SQL helpers `is_admin()`, `has_role()` and `is_same_organization()`.
-- `supabase/schema.sql` is the source of truth for the DB structure. It may lag behind: also check `supabase/migrations/`, which holds newer changes (groups deadline, IP restriction, feedback).
+- `supabase/schema.sql` is the source of truth for the DB structure. It may lag behind: also check `supabase/migrations/`, which holds newer changes (groups deadline, IP restriction, feedback, lesson type/content).
 - Schema changes are applied by hand in the Supabase SQL editor. For a DB change:
   1. Write an idempotent SQL file (`IF NOT EXISTS`) in `supabase/migrations/`.
   2. Update `lib/types/database.types.ts` if needed.
   3. Tell the user that the SQL must be run in Supabase.
 - Core tables: `user_profile`, `organizations`, `groups`, `user_invitations`, `units`, `lessons`, `lesson_files`, `assignments`, `assignment_submissions`, `submission_files`, `submission_comments`, `course_acknowledgments`, `video_views`, `course_grades`, `feedback`, `rls_audit_log`, `system_logs`.
 - Storage bucket: `assignment-submissions`.
+
+### Lessons
+
+- Two lesson types, from `lib/types/lesson-type.ts`: `video` (default; `"embedUrl"` iframe) and `text` (Markdown in `lessons.content`). Use the enum and helpers. Treat a missing `lesson_type` as `video`.
+- Markdown is rendered only with `app/components/MarkdownContent.tsx` (react-markdown + remark-gfm). Don't add `rehype-raw` or `dangerouslySetInnerHTML`: raw HTML is deliberately not rendered, so no sanitizer is needed. The block is `dir="rtl"`, not `dir="auto"`, because `auto` flips Hebrew lines that start with an English word. Code stays LTR.
+- **Numbering:** `lessons."order"` only orders lessons *within a unit*. The same value can appear in different units. The number shown to users is computed by `computeLessonNumbers()` in `lib/utils/lesson-numbering.ts` as a running count across the course. Never renumber lessons in the DB to "fix" numbering. Reorder inside a unit with `moveLessonInUnit()` / `POST /api/admin/lessons/[id]/move`.
+- Opening a lesson (video or text) records a row in `video_views`. That is what "watched" means in progress and reports.
+- Lessons are managed in `/admin/lessons` (`/api/admin/lessons`, `admin` only: course content is shared by all organizations, like units).
 
 ### Submissions
 
@@ -118,6 +130,7 @@ export async function GET(request: NextRequest) {
 - Components are Server Components by default. Add `'use client'` only when the component needs interactivity.
 - Put DB and business logic in `lib/services/`, not directly in components.
 - Tests go next to the source file (`*.test.ts`) or in `__tests__/`. Use fast-check for property-based tests of pure logic (example: `lib/utils/ip-utils.test.ts`).
+  - `vitest.config.mts` only defines the `@/` alias. The default environment is node, so component tests need a `// @vitest-environment jsdom` comment at the top (example: `app/components/MarkdownContent.test.tsx`).
 
 ## Environment variables
 

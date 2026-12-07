@@ -105,7 +105,9 @@ export interface Database {
           order: number;
           duration: string | null;
           locked: boolean | null;
-          embedUrl: string;
+          embedUrl: string | null;
+          lesson_type: string;
+          content: string | null;
           notes: string | null;
           description: string | null;
           is_lab: boolean | null;
@@ -117,7 +119,9 @@ export interface Database {
           order: number;
           duration?: string | null;
           locked?: boolean | null;
-          embedUrl: string;
+          embedUrl?: string | null;
+          lesson_type?: string;
+          content?: string | null;
           notes?: string | null;
           description?: string | null;
           is_lab?: boolean | null;
@@ -129,7 +133,9 @@ export interface Database {
           order?: number;
           duration?: string | null;
           locked?: boolean | null;
-          embedUrl?: string;
+          embedUrl?: string | null;
+          lesson_type?: string;
+          content?: string | null;
           notes?: string | null;
           description?: string | null;
           is_lab?: boolean | null;

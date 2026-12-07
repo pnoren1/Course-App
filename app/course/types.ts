@@ -1,14 +1,18 @@
 // Import assignment types
 import { Assignment, AssignmentSubmission } from '../../lib/types/assignment';
+import type { LessonTypeValue } from '../../lib/types/lesson-type';
 
 export type Lesson = {
   id: number;
   title: string;
   order: number;
+  displayNumber?: number; // מספר רץ לתצוגה, מחושב בטעינת הקורס
   duration?: string | null;
   durationSeconds?: number | null;
   locked?: boolean | null;
-  embedUrl: string;
+  lessonType?: LessonTypeValue; // 'video' (default) | 'text'
+  content?: string | null; // Markdown content for text lessons
+  embedUrl?: string;
   slug: string;
   description?: string | null;
   is_lab?: boolean | null; // Optional lab indicator

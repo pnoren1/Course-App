@@ -16,6 +16,8 @@ import DeadlineBanner from "./components/DeadlineBanner";
 import type { Lesson, Unit } from "./types";
 import { useUserRole } from "@/lib/hooks/useUserRole";
 import type { VideoView } from "@/lib/types/videoView";
+import { LessonType, normalizeLessonType } from "@/lib/types/lesson-type";
+import { computeLessonNumbers } from "@/lib/utils/lesson-numbering";
 
 function CourseContent({ userRoleData }: { userRoleData: any }) {
   const router = useRouter();
@@ -216,24 +218,35 @@ function CourseContent({ userRoleData }: { userRoleData: any }) {
             // Fetch assignments
             const { data: assignments, error: assignmentsError } = await rlsSupabase.select('assignments', '*');
             
+            // מספור רץ לתצוגה (order קובע רק את הסדר בתוך היחידה)
+            const lessonNumbers = computeLessonNumbers(units as any[], lessons as any[]);
+
             // Build the response structure to match the original JSON format
             const formattedUnits = units.map((unit: any) => {
               // Find lessons for this unit
               const unitLessons = (lessons || [])
                 .filter((lesson: any) => lesson.unit_id === unit.id)
-                .map((lesson: any) => ({
+                .map((lesson: any) => {
+                  const lessonType = normalizeLessonType(lesson.lesson_type);
+                  const isText = lessonType === LessonType.TEXT;
+                  return {
                   id: lesson.id,
                   title: lesson.title,
                   slug: `lesson-${lesson.id}`,
+                  lessonType,
+                  content: lesson.content || null,
                   embedUrl: lesson.embedUrl || lesson.embed_url || '',
-                  duration: lesson.duration || '0:00',
+                  // בשיעור קריאה המשך הוא "זמן קריאה" אופציונלי - לא מציגים 0:00 כברירת מחדל
+                  duration: isText ? (lesson.duration || null) : (lesson.duration || '0:00'),
                   durationSeconds: parseDuration(lesson.duration || '0:00'),
                   locked: lesson.locked || false,
                   order: lesson.order,
+                  displayNumber: lessonNumbers.get(String(lesson.id)),
                   description: lesson.description || '',
                   is_lab: lesson.is_lab || false, // Add is_lab field for lab lessons styling
                   resources: []
-                }))
+                  };
+                })
                 .sort((a, b) => a.order - b.order);
 
               // Find assignments for this unit
@@ -296,6 +309,17 @@ function CourseContent({ userRoleData }: { userRoleData: any }) {
     setHasAcknowledged(true);
   };
 
+  // עדכון מיידי של הוי הירוק אחרי שנרשמה צפייה/קריאה בשיעור (בלי צורך ברענון)
+  const handleLessonViewed = (lessonId: number | string) => {
+    if (!user?.id) return;
+    const id = String(lessonId);
+    setVideoViews(prev =>
+      prev.some(view => view.lesson_id === id)
+        ? prev
+        : [...prev, { id: `local-${id}`, user_id: user.id, lesson_id: id, created_at: new Date().toISOString() }]
+    );
+  };
+
   // Helper function to check if a lesson is watched
   const isLessonWatched = (lessonId: number): boolean => {
     return videoViews.some(view => view.lesson_id === String(lessonId));
@@ -319,7 +343,7 @@ function CourseContent({ userRoleData }: { userRoleData: any }) {
         />
       )}
       
-      <main className="max-w-4xl mx-auto px-4 py-8 pb-16">
+      <main className="max-w-5xl mx-auto px-4 py-8 pb-16">
         <CourseHeader 
           onSignOut={handleSignOut} 
           userRoleData={userRoleData}
@@ -430,6 +454,7 @@ function CourseContent({ userRoleData }: { userRoleData: any }) {
                       userSubmissions={userSubmissions}
                       onRefreshSubmissions={refreshUserSubmissions}
                       watchedLessons={videoViews}
+                      onLessonViewed={handleLessonViewed}
                       isDeadlinePassed={isDeadlinePassed}
                     />
                   );

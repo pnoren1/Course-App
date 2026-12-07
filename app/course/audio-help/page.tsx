@@ -7,7 +7,7 @@ import AuthGuard from "../../components/AuthGuardClient";
 function AudioHelpContent() {
   return (
     <div className="bg-slate-50 min-h-screen">
-      <main className="max-w-4xl mx-auto px-4 py-8">
+      <main className="max-w-5xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-8">
           <Link 

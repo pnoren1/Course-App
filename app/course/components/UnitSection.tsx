@@ -34,6 +34,7 @@ type Props = {
   userSubmissions?: Map<number, any>;
   onRefreshSubmissions?: () => Promise<void>;
   watchedLessons?: VideoView[];
+  onLessonViewed?: (lessonId: number | string) => void;
   isDeadlinePassed?: boolean;
 };
 
@@ -48,6 +49,7 @@ export default function UnitSection({
   userSubmissions: propUserSubmissions,
   onRefreshSubmissions,
   watchedLessons = [],
+  onLessonViewed,
   isDeadlinePassed = false
 }: Props) {
   
@@ -215,6 +217,7 @@ export default function UnitSection({
                   onSetOpenUnit={(id) => setOpenUnit(id)}
                   userId={userId}
                   isWatched={isWatched}
+                  onViewed={() => onLessonViewed?.(lesson.id)}
                 />
               );
             })}

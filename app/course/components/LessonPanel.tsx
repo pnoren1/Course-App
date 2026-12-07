@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import type { Lesson, LessonFile } from "../types";
 import { supabase } from "@/lib/supabase";
 import AudioHelpLink from "./AudioHelpLink";
+import MarkdownContent from "@/app/components/MarkdownContent";
+import { LessonType } from "@/lib/types/lesson-type";
 
 type Props = {
   lesson: Lesson;
@@ -18,15 +20,17 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
   const [hasRecordedView, setHasRecordedView] = useState(false);
 
   const isLab = lesson.is_lab;
-  const hasVideo = !!lesson.embedUrl;
+  const isText = lesson.lessonType === LessonType.TEXT;
+  const hasVideo = !isText && !!lesson.embedUrl;
+  const hasTextContent = isText && !!lesson.content?.trim();
   const hasDescription = !!lesson.description;
 
-  // Record video view when panel opens with video
+  // Record view when panel opens with video or written content (שיעור קריאה נספר כנקרא בפתיחה)
   useEffect(() => {
-    if (isOpen && hasVideo && lesson.id && !hasRecordedView) {
+    if (isOpen && (hasVideo || hasTextContent) && lesson.id && !hasRecordedView) {
       recordVideoView();
     }
-  }, [isOpen, hasVideo, lesson.id, hasRecordedView]);
+  }, [isOpen, hasVideo, hasTextContent, lesson.id, hasRecordedView]);
 
   // Function to record video view
   const recordVideoView = async () => {
@@ -171,6 +175,13 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
           </div>
         )}
 
+        {/* Written Lesson Content (Markdown) */}
+        {hasTextContent && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+            <MarkdownContent content={lesson.content!} />
+          </div>
+        )}
+
         {/* Files Section */}
         {files.length > 0 && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
@@ -260,7 +271,7 @@ export default function LessonPanel({ lesson, isOpen, userId, onVideoWatched }: 
         )}
 
         {/* No Content State */}
-        {!hasVideo && !hasDescription && (
+        {!hasVideo && !hasTextContent && !hasDescription && (
           <div className="flex items-center justify-center py-12 text-slate-500 bg-white rounded-xl border border-slate-200 shadow-sm">
             <div className="text-center">
               <svg className="w-10 h-10 mx-auto mb-3 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">

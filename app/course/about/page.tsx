@@ -23,7 +23,7 @@ function AboutContent({ userRoleData }: { userRoleData: any }) {
 
   return (
     <div className="bg-slate-50">
-      <main className="max-w-4xl mx-auto px-4 py-8 pb-16">
+      <main className="max-w-5xl mx-auto px-4 py-8 pb-16">
         {/* Header */}
         <div className="mb-8">
           <div className="flex items-center gap-4 mb-6">

@@ -1028,7 +1028,7 @@ export default function StudentProgressPage() {
                         <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
                       ) : (
                         <div className="inline-flex items-center px-2 py-1 rounded-full text-sm font-medium bg-purple-50 text-purple-700">
-                          {userVideoProgress.watched_lessons.length} סרטונים
+                          {userVideoProgress.watched_lessons.length} שיעורים
                         </div>
                       )}
                     </button>
