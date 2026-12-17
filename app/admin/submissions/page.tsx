@@ -50,6 +50,13 @@ export default function SubmissionsPage() {
   const [selectedSubmissions, setSelectedSubmissions] = useState<Set<number>>(new Set());
   const [showBulkActions, setShowBulkActions] = useState(false);
   const [bulkUpdating, setBulkUpdating] = useState(false);
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const [serverCounts, setServerCounts] = useState({ total: 0, submitted: 0, needs_revision: 0, approved: 0 });
+  const [permissionsReady, setPermissionsReady] = useState(false);
+  const PAGE_SIZE = 100;
 
   useEffect(() => {
     // Check user permissions first - runs only once on mount
@@ -89,10 +96,10 @@ export default function SubmissionsPage() {
         }
         
         // If we get here, user has permissions
-        loadSubmissions();
         loadAssignments();
         loadOrganizations();
         loadGroups();
+        setPermissionsReady(true);
       } catch (error) {
         console.error('Error checking permissions:', error);
       }
@@ -107,7 +114,7 @@ export default function SubmissionsPage() {
       // Ctrl/Cmd + R to refresh
       if ((event.ctrlKey || event.metaKey) && event.key === 'r') {
         event.preventDefault();
-        loadSubmissions();
+        loadSubmissions(currentPage);
       }
       
       // Escape to close modal
@@ -125,7 +132,8 @@ export default function SubmissionsPage() {
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [selectedSubmission, showBulkActions]); // Only for keyboard shortcuts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSubmission, showBulkActions, currentPage]); // Only for keyboard shortcuts
 
   useEffect(() => {
     // Close bulk actions dropdown when clicking outside
@@ -187,74 +195,61 @@ export default function SubmissionsPage() {
     }
   };
 
-  const loadSubmissions = async () => {
+  const loadSubmissions = async (pageToLoad: number = 1) => {
     try {
       setLoading(true);
-      
-      // Get submissions first
-      const { data: submissionsData, error: submissionsError } = await rlsSupabase
-        .from('assignment_submissions')
-        .select('*')
-        .order('submission_date', { ascending: false });
-        
-      if (submissionsError) {
-        console.error('Submissions query failed:', submissionsError);
-        throw submissionsError;
+
+      const params = new URLSearchParams();
+      params.set('page', String(pageToLoad));
+      params.set('limit', String(PAGE_SIZE));
+      if (statusFilter !== 'all') params.set('status', statusFilter);
+      if (assignmentFilter !== 'all') params.set('assignment_id', assignmentFilter);
+      if (organizationFilter !== 'all') params.set('organization_id', organizationFilter);
+      if (groupFilter !== 'all') params.set('group_id', groupFilter);
+      if (searchTerm) params.set('search', searchTerm);
+      if (dateFilter.from) params.set('date_from', dateFilter.from);
+      if (dateFilter.to) params.set('date_to', dateFilter.to);
+
+      const response = await authenticatedFetch(`/api/admin/submissions?${params.toString()}`);
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to fetch submissions');
       }
-      
-      if (!submissionsData || submissionsData.length === 0) {
-        setSubmissions([]);
-        return;
-      }
-      
-      // Get assignments
-      const assignmentIds = [...new Set(submissionsData.map((s: any) => s.assignment_id))];
-      const { data: assignmentsData, error: assignmentsError } = await rlsSupabase
-        .from('assignments')
-        .select('*')
-        .in('id', assignmentIds);
-        
-      if (assignmentsError) {
-        console.error('Assignments query failed:', assignmentsError);
-      }
-      
-      // Get user profiles with organization and group information
-      const userIds = [...new Set(submissionsData.map((s: any) => s.user_id))];
-      const { data: profilesData, error: profilesError } = await rlsSupabase
-        .from('user_profile')
-        .select(`
-          *,
-          organization:organizations(id, name),
-          group:groups(id, name)
-        `)
-        .in('user_id', userIds);
-        
-      if (profilesError) {
-        console.error('User profiles query failed:', profilesError);
-      }
-      
-      // Manual join
-      const submissionsWithDetails = submissionsData.map((submission: any) => {
-        const assignment = assignmentsData?.find((a: any) => a.id === submission.assignment_id);
-        const user_profile = profilesData?.find((p: any) => p.user_id === submission.user_id);
-        
-        return {
-          ...submission,
-          assignment: assignment || null,
-          user_profile: user_profile || null,
-          files_count: 0,
-          comments_count: 0
-        };
-      }) as SubmissionWithDetails[];
-      
+
+      const { submissions: fetched, total, totalPages: pages, counts } = await response.json();
+
+      const submissionsWithDetails = (fetched || []).map((item: any) => ({
+        ...item,
+        files_count: item.files_count ?? 0,
+        comments_count: item.comments_count ?? 0,
+      })) as SubmissionWithDetails[];
+
       setSubmissions(submissionsWithDetails);
-      
+      setTotalCount(total ?? 0);
+      setTotalPages(pages ?? 0);
+      setServerCounts(counts ?? { total: 0, submitted: 0, needs_revision: 0, approved: 0 });
     } catch (error) {
       console.error('Error loading submissions:', error);
     } finally {
       setLoading(false);
     }
   };
+
+  // Refetch whenever the page or any filter changes (debounced for a snappier search)
+  useEffect(() => {
+    if (!permissionsReady) return;
+    const timeout = setTimeout(() => {
+      loadSubmissions(currentPage);
+    }, searchTerm ? 400 : 0);
+    return () => clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [permissionsReady, currentPage, statusFilter, assignmentFilter, organizationFilter, groupFilter, dateFilter.from, dateFilter.to, searchTerm]);
+
+  // When filters change, jump back to the first page
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, assignmentFilter, organizationFilter, groupFilter, dateFilter.from, dateFilter.to, searchTerm]);
 
   const updateSubmissionStatus = async (submissionId: number, newStatus: SubmissionStatusType) => {
     try {
@@ -281,6 +276,9 @@ export default function SubmissionsPage() {
             : sub
         )
       );
+
+      // Refresh counts from the server (stats cards)
+      loadSubmissions(currentPage);
 
       if (selectedSubmission?.id === submissionId) {
         setSelectedSubmission(prev => 
@@ -330,14 +328,8 @@ export default function SubmissionsPage() {
 
       const { updatedCount } = await response.json();
 
-      // Update local state
-      setSubmissions(prev => 
-        prev.map(sub => 
-          selectedSubmissions.has(sub.id)
-            ? { ...sub, status: newStatus }
-            : sub
-        )
-      );
+      // Refresh the current page so counts and statuses come back accurate from the server
+      await loadSubmissions(currentPage);
 
       // Clear selection
       setSelectedSubmissions(new Set());
@@ -435,42 +427,10 @@ export default function SubmissionsPage() {
     return 'some';
   };
 
-  const filteredSubmissions = submissions.filter(submission => {
-    let statusMatch = true;
-    if (statusFilter === 'with_comments') {
-      statusMatch = (submission.comments_count || 0) > 0;
-    } else if (statusFilter !== 'all') {
-      statusMatch = submission.status === statusFilter;
-    }
-    
-    const assignmentMatch = assignmentFilter === 'all' || submission.assignment_id.toString() === assignmentFilter;
-    const organizationMatch = organizationFilter === 'all' || submission.user_profile?.organization_id === organizationFilter;
-    const groupMatch = groupFilter === 'all' || submission.user_profile?.group_id === groupFilter;
-    
-    const searchMatch = searchTerm === '' || 
-      submission.user_profile?.user_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      submission.user_profile?.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      submission.assignment.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      submission.user_profile?.organization?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      submission.user_profile?.group?.name?.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    // Date filter
-    let dateMatch = true;
-    if (dateFilter.from || dateFilter.to) {
-      const submissionDate = new Date(submission.submission_date);
-      if (dateFilter.from) {
-        const fromDate = new Date(dateFilter.from);
-        dateMatch = dateMatch && submissionDate >= fromDate;
-      }
-      if (dateFilter.to) {
-        const toDate = new Date(dateFilter.to);
-        toDate.setHours(23, 59, 59, 999); // End of day
-        dateMatch = dateMatch && submissionDate <= toDate;
-      }
-    }
-    
-    return statusMatch && assignmentMatch && organizationMatch && groupMatch && searchMatch && dateMatch;
-  });
+  // Most filters are applied server-side; only "with_comments" remains a local filter
+  const filteredSubmissions = statusFilter === 'with_comments'
+    ? submissions.filter(submission => (submission.comments_count || 0) > 0)
+    : submissions;
 
   // Group submissions by organization and group
   const groupedSubmissions = filteredSubmissions.reduce((acc, submission) => {
@@ -634,7 +594,7 @@ export default function SubmissionsPage() {
                 </svg>
               </div>
               <div className="flex-1">
-                <p className="text-2xl font-bold text-slate-900">{submissions.length}</p>
+                <p className="text-2xl font-bold text-slate-900">{serverCounts.total}</p>
                 <p className="text-xs text-slate-500">סה"כ הגשות</p>
               </div>
             </div>
@@ -660,7 +620,7 @@ export default function SubmissionsPage() {
               </div>
               <div className="flex-1">
                 <p className="text-2xl font-bold text-slate-900">
-                  {submissions.filter(s => s.status === 'submitted').length}
+                  {serverCounts.submitted}
                 </p>
                 <p className="text-xs text-slate-500">ממתינות</p>
               </div>
@@ -687,7 +647,7 @@ export default function SubmissionsPage() {
               </div>
               <div className="flex-1">
                 <p className="text-2xl font-bold text-slate-900">
-                  {submissions.filter(s => s.status === SubmissionStatus.APPROVED).length}
+                  {serverCounts.approved}
                 </p>
                 <p className="text-xs text-slate-500">אושרו</p>
               </div>
@@ -714,7 +674,7 @@ export default function SubmissionsPage() {
               </div>
               <div className="flex-1">
                 <p className="text-2xl font-bold text-slate-900">
-                  {submissions.filter(s => s.status === 'needs_revision').length}
+                  {serverCounts.needs_revision}
                 </p>
                 <p className="text-xs text-slate-500">דורשות תיקון</p>
               </div>
@@ -941,7 +901,12 @@ export default function SubmissionsPage() {
                 />
               )}
               <h3 className="text-lg font-semibold text-slate-900">
-                הגשות ({filteredSubmissions.length})
+                הגשות ({totalCount})
+                {totalPages > 1 && (
+                  <span className="text-sm font-normal text-slate-500 mr-2">
+                    (עמוד {currentPage} מתוך {totalPages})
+                  </span>
+                )}
                 {selectedSubmissions.size > 0 && (
                   <span className="text-blue-600 mr-2">
                     ({selectedSubmissions.size} מסומנות)
@@ -1029,7 +994,7 @@ export default function SubmissionsPage() {
               )}
               
               <button
-                onClick={loadSubmissions}
+                onClick={() => loadSubmissions(currentPage)}
                 disabled={loading}
                 className="inline-flex items-center gap-2 px-3 py-2 text-slate-600 hover:text-slate-900 border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
                 title="רענן רשימה (Ctrl+R)"
@@ -1040,7 +1005,23 @@ export default function SubmissionsPage() {
                 רענן
               </button>
               
-              <SubmissionExport submissions={filteredSubmissions} />
+              <SubmissionExport
+                submissions={filteredSubmissions}
+                exportUrl={`/api/admin/submissions?${(() => {
+                  const p = new URLSearchParams();
+                  p.set('export', '1');
+                  p.set('page', '1');
+                  p.set('limit', '5000');
+                  if (statusFilter !== 'all' && statusFilter !== 'with_comments') p.set('status', statusFilter);
+                  if (assignmentFilter !== 'all') p.set('assignment_id', assignmentFilter);
+                  if (organizationFilter !== 'all') p.set('organization_id', organizationFilter);
+                  if (groupFilter !== 'all') p.set('group_id', groupFilter);
+                  if (searchTerm) p.set('search', searchTerm);
+                  if (dateFilter.from) p.set('date_from', dateFilter.from);
+                  if (dateFilter.to) p.set('date_to', dateFilter.to);
+                  return p.toString();
+                })()}`}
+              />
             </div>
           </div>
           
@@ -1258,6 +1239,56 @@ export default function SubmissionsPage() {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* Pagination */}
+          {totalPages > 1 && !loading && (
+            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200 flex-wrap gap-2">
+              <span className="text-xs text-slate-500">
+                מציג {((currentPage - 1) * PAGE_SIZE) + 1}–{Math.min(currentPage * PAGE_SIZE, totalCount)} מתוך {totalCount}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="px-3 py-1.5 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  הקודם
+                </button>
+                {(() => {
+                  const pages: number[] = [];
+                  const start = Math.max(1, currentPage - 2);
+                  const end = Math.min(totalPages, start + 4);
+                  for (let p = start; p <= end; p++) pages.push(p);
+                  return (
+                    <>
+                      {start > 1 && <span className="px-1 text-slate-400">…</span>}
+                      {pages.map(p => (
+                        <button
+                          key={p}
+                          onClick={() => setCurrentPage(p)}
+                          className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${
+                            p === currentPage
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      ))}
+                      {end < totalPages && <span className="px-1 text-slate-400">…</span>}
+                    </>
+                  );
+                })()}
+                <button
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="px-3 py-1.5 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  הבא
+                </button>
+              </div>
             </div>
           )}
         </div>

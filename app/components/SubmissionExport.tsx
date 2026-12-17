@@ -13,15 +13,28 @@ interface SubmissionWithDetails extends AssignmentSubmission {
 
 interface SubmissionExportProps {
   submissions: SubmissionWithDetails[];
+  /** Optional server URL that returns all matching submissions for export (overrides the local array) */
+  exportUrl?: string;
 }
 
-export default function SubmissionExport({ submissions }: SubmissionExportProps) {
+export default function SubmissionExport({ submissions, exportUrl }: SubmissionExportProps) {
   const [exporting, setExporting] = useState(false);
 
   const exportToCSV = async () => {
     try {
       setExporting(true);
 
+      // When a server URL is provided, fetch all matching submissions (bypasses pagination)
+      let data: SubmissionWithDetails[] = submissions;
+      if (exportUrl) {
+        const { authenticatedFetch } = await import('@/lib/utils/api-helpers');
+        const response = await authenticatedFetch(exportUrl);
+        if (!response.ok) {
+          throw new Error('Failed to fetch submissions for export');
+        }
+        const json = await response.json();
+        data = json.submissions || [];
+      }
       // Prepare CSV data
       const headers = [
         'מזהה הגשה',
@@ -33,7 +46,7 @@ export default function SubmissionExport({ submissions }: SubmissionExportProps)
         'מספר קבצים'
       ];
 
-      const csvData = submissions.map(submission => [
+      const csvData = data.map(submission => [
         submission.id.toString(),
         submission.assignment.title,
         submission.user_profile?.user_name || 'לא ידוע',
@@ -80,7 +93,7 @@ export default function SubmissionExport({ submissions }: SubmissionExportProps)
   return (
     <button
       onClick={exportToCSV}
-      disabled={exporting || submissions.length === 0}
+      disabled={exporting || (!exportUrl && submissions.length === 0)}
       className="inline-flex items-center gap-2 px-4 py-2 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg border border-green-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
     >
       {exporting ? (
