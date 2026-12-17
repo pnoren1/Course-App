@@ -108,6 +108,14 @@ export async function GET(request: NextRequest) {
 - Core tables: `user_profile`, `organizations`, `groups`, `user_invitations`, `units`, `lessons`, `lesson_files`, `assignments`, `assignment_submissions`, `submission_files`, `submission_comments`, `course_acknowledgments`, `video_views`, `course_grades`, `feedback`, `rls_audit_log`, `system_logs`.
 - Storage bucket: `assignment-submissions`.
 
+### Data queries (Supabase)
+
+- PostgREST returns **at most 1000 rows** when a query has no `.range()`/`.limit()`. Never list an unbounded table (e.g. `assignment_submissions`); the result is silently truncated at 1000 and any total computed from `data.length` is wrong.
+- Paginate list endpoints server-side (page/limit query params) and get totals from a head-count query (`.select('id', { count: 'exact', head: true })`) with the same filters. The submissions page is the reference implementation: `app/api/admin/submissions/route.ts` (filters, exact per-status counts, pagination) consumed by `app/admin/submissions/page.tsx` through `authenticatedFetch`.
+- Don't guess FK names or use `!hint` embed syntax. `assignment_submissions` has **no FK relationship to `user_profile` or `assignments`** (embedded selects fail with `PGRST200`): fetch those rows separately with `.in(...)` and join manually server-side. Embeds that do exist: `user_profile → organizations/groups`, `assignment_submissions → submission_files(count)`.
+- `.or('a.ilike.x,b.ilike.x')` parses commas and parentheses as filter syntax; strip `,()` from user search input before interpolating it into `.or()`/`.ilike()` patterns.
+- For on-demand CSV exports, raise the row cap behind an explicit flag (`export=1` allows up to 5000) instead of raising the normal cap.
+
 ### Lessons
 
 - Two lesson types, from `lib/types/lesson-type.ts`: `video` (default; `"embedUrl"` iframe) and `text` (Markdown in `lessons.content`). Use the enum and helpers. Treat a missing `lesson_type` as `video`.
@@ -119,6 +127,8 @@ export async function GET(request: NextRequest) {
 ### Submissions
 
 - Statuses come from `lib/types/submission-status.ts` (`submitted`, `approved`, `needs_revision`). Use the enum and its Hebrew label and style helpers. Never hardcode status strings.
+- The admin submissions screen is server-paginated: it fetches `/api/admin/submissions` with page/limit and filter params (status, assignment, organization, group, dates, free-text search). Don't reintroduce a client-side full-table fetch. `with_comments` filtering stays client-side (page-local) because comment counts are not stored on the submission row.
+- `SubmissionExport` accepts an `exportUrl`; when provided it fetches all matching rows for the CSV instead of exporting only the current page.
 
 ## Conventions
 
