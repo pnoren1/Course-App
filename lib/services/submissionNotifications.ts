@@ -13,19 +13,41 @@ export async function notifyRevisionRequired(
   if (submissionIds.length === 0) return;
 
   try {
+    // assignment_submissions has no FK relationship to assignments/user_profile,
+    // so embedded selects fail (PGRST200). Fetch separately and join manually.
     const { data: submissions, error } = await supabaseAdmin
       .from('assignment_submissions')
-      .select(`
-        id,
-        assignment:assignments(title),
-        user_profile:user_profile!assignment_submissions_user_id_fkey(user_name, email)
-      `)
+      .select('id, assignment_id, user_id')
       .in('id', submissionIds);
 
     if (error || !submissions) {
       console.error('❌ Failed to load submissions for revision email:', error);
       return;
     }
+    if (submissions.length === 0) return;
+
+    const assignmentIds = [...new Set(submissions.map((s: any) => s.assignment_id))];
+    const userIds = [...new Set(submissions.map((s: any) => s.user_id))];
+
+    const [assignmentsRes, profilesRes] = await Promise.all([
+      supabaseAdmin.from('assignments').select('id, title').in('id', assignmentIds),
+      supabaseAdmin.from('user_profile').select('user_id, user_name, email').in('user_id', userIds),
+    ]);
+
+    if (assignmentsRes.error) {
+      console.error('❌ Failed to load assignments for revision email:', assignmentsRes.error);
+    }
+    if (profilesRes.error) {
+      console.error('❌ Failed to load profiles for revision email:', profilesRes.error);
+      return;
+    }
+
+    const assignmentById = new Map<string, { title: string | null }>(
+      (assignmentsRes.data || []).map((a: any) => [String(a.id), a])
+    );
+    const profileByUserId = new Map<string, { user_name: string | null; email: string | null }>(
+      (profilesRes.data || []).map((p: any) => [String(p.user_id), p])
+    );
 
     const { data: comments, error: commentsError } = await supabaseAdmin
       .from('submission_comments')
@@ -51,8 +73,8 @@ export async function notifyRevisionRequired(
 
     const results = await Promise.allSettled(
       submissions.map(async (s: any) => {
-        const profile = Array.isArray(s.user_profile) ? s.user_profile[0] : s.user_profile;
-        const assignment = Array.isArray(s.assignment) ? s.assignment[0] : s.assignment;
+        const profile = profileByUserId.get(String(s.user_id));
+        const assignment = assignmentById.get(String(s.assignment_id));
 
         if (!profile?.email) {
           console.warn(`⚠️ No email for student of submission ${s.id}, skipping revision email`);
