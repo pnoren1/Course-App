@@ -24,6 +24,15 @@ export default function SubmissionsPage() {
   const [selectedSubmission, setSelectedSubmission] = useState<SubmissionWithDetails | null>(null);
   const [gradeOverrides, setGradeOverrides] = useState<Record<number, string>>({});
   const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  // סינון סטטוס התחלתי מה-URL (למשל ?status=submitted מקוביית "הגשות ממתינות" בלוח הבקרה).
+  // נקרא לפני שההרשאות מוכנות, כך שהשליפה הראשונה כבר מסוננת.
+  useEffect(() => {
+    const status = new URLSearchParams(window.location.search).get('status');
+    if (status && (Object.values(SubmissionStatus) as string[]).includes(status)) {
+      setStatusFilter(status);
+    }
+  }, []);
   const [assignmentFilter, setAssignmentFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [assignments, setAssignments] = useState<Assignment[]>([]);
