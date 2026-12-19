@@ -22,6 +22,7 @@ export default function SubmissionsPage() {
   const [submissions, setSubmissions] = useState<SubmissionWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSubmission, setSelectedSubmission] = useState<SubmissionWithDetails | null>(null);
+  const [gradeOverrides, setGradeOverrides] = useState<Record<number, string>>({});
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [assignmentFilter, setAssignmentFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -251,13 +252,18 @@ export default function SubmissionsPage() {
     setCurrentPage(1);
   }, [statusFilter, assignmentFilter, organizationFilter, groupFilter, dateFilter.from, dateFilter.to, searchTerm]);
 
-  const updateSubmissionStatus = async (submissionId: number, newStatus: SubmissionStatusType) => {
+  const updateSubmissionStatus = async (
+    submissionId: number,
+    newStatus: SubmissionStatusType,
+    gradeOverride?: number | null
+  ) => {
     try {
       const response = await authenticatedFetch('/api/admin/submissions', {
         method: 'PATCH',
         body: JSON.stringify({
           submissionId,
-          status: newStatus
+          status: newStatus,
+          ...(gradeOverride !== undefined ? { gradeOverride } : {})
         })
       });
 
@@ -268,11 +274,11 @@ export default function SubmissionsPage() {
 
       const { submission } = await response.json();
 
-      // Update local state
-      setSubmissions(prev => 
-        prev.map(sub => 
-          sub.id === submissionId 
-            ? { ...sub, status: newStatus }
+      // Update local state (whole row — grade/is_late/status may all change)
+      setSubmissions(prev =>
+        prev.map(sub =>
+          sub.id === submissionId
+            ? { ...sub, ...submission }
             : sub
         )
       );
@@ -281,8 +287,8 @@ export default function SubmissionsPage() {
       loadSubmissions(currentPage);
 
       if (selectedSubmission?.id === submissionId) {
-        setSelectedSubmission(prev => 
-          prev ? { ...prev, status: newStatus } : null
+        setSelectedSubmission(prev =>
+          prev ? { ...prev, ...submission } : null
         );
       }
 
@@ -293,7 +299,9 @@ export default function SubmissionsPage() {
         [SubmissionStatus.NEEDS_REVISION]: getSubmissionStatusLabel(SubmissionStatus.NEEDS_REVISION)
       };
       setToast({
-        message: `סטטוס ההגשה עודכן ל: ${statusLabels[newStatus as keyof typeof statusLabels]}`,
+        message:
+          `סטטוס ההגשה עודכן ל: ${statusLabels[newStatus as keyof typeof statusLabels]}` +
+          (newStatus === SubmissionStatus.APPROVED && submission?.grade != null ? ` (ציון: ${submission.grade})` : ''),
         type: 'success'
       });
     } catch (error: any) {
@@ -1222,6 +1230,65 @@ export default function SubmissionsPage() {
 
                                         <div className="flex items-center gap-2">
                                           {getStatusBadge(submission.status)}
+                                          {submission.is_late && submission.status !== SubmissionStatus.APPROVED && (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[11px] font-medium" title="הוגשה לאחר תום פרק הזמן של המטלה">
+                                              הוגשה באיחור
+                                            </span>
+                                          )}
+                                          {submission.is_late && submission.status !== SubmissionStatus.APPROVED && submission.late_penalty_percent != null && (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-medium">
+                                              ציון צפוי: {Math.round(100 * (1 - Number(submission.late_penalty_percent) / 100))}
+                                            </span>
+                                          )}
+                                          {submission.status === SubmissionStatus.APPROVED && (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                                              ציון: {submission.grade ?? 100}
+                                            </span>
+                                          )}
+                                          <span
+                                            className="inline-flex items-center gap-1"
+                                            title={
+                                              submission.status === SubmissionStatus.APPROVED
+                                                ? 'עדכון הציון של הגשה מאושרת'
+                                                : 'דריסת ציון בעת אישור (ריק = 100/מופחת לפי איחור)'
+                                            }
+                                            onClick={(e) => e.stopPropagation()}
+                                          >
+                                            <input
+                                              type="number"
+                                              min={0}
+                                              max={100}
+                                              value={
+                                                gradeOverrides[submission.id]
+                                                ?? (submission.status === SubmissionStatus.APPROVED && submission.grade != null
+                                                  ? String(submission.grade)
+                                                  : '')
+                                              }
+                                              onChange={(e) => setGradeOverrides(prev => ({ ...prev, [submission.id]: e.target.value }))}
+                                              onClick={(e) => e.stopPropagation()}
+                                              onFocus={(e) => e.stopPropagation()}
+                                              placeholder="ציון"
+                                              className="w-16 px-1.5 py-0.5 border border-slate-300 rounded text-[11px]"
+                                            />
+                                            <button
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                const raw = gradeOverrides[submission.id];
+                                                const parsed = raw === '' || raw === undefined ? null : Number(raw);
+                                                const isApproved = submission.status === SubmissionStatus.APPROVED;
+                                                // For an approved submission an empty field means "no change"
+                                                if (isApproved && parsed === null) return;
+                                                updateSubmissionStatus(submission.id, SubmissionStatus.APPROVED, parsed);
+                                              }}
+                                              className={`px-2 py-0.5 rounded text-white text-[11px] font-medium ${
+                                                submission.status === SubmissionStatus.APPROVED
+                                                  ? 'bg-sky-600 hover:bg-sky-700'
+                                                  : 'bg-emerald-600 hover:bg-emerald-700'
+                                              }`}
+                                            >
+                                              {submission.status === SubmissionStatus.APPROVED ? 'עדכון ציון' : 'אישור'}
+                                            </button>
+                                          </span>
                                           <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5l7 7-7 7" />
                                           </svg>

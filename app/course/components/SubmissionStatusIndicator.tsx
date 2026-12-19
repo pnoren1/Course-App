@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { assignmentService } from '../../../lib/services/assignmentService';
-import { Assignment, AssignmentSubmission } from '../../../lib/types/assignment';
 
 interface SubmissionStatusIndicatorProps {
   userId: string;
@@ -14,6 +13,7 @@ interface SubmissionStats {
   submittedAssignments: number;
   pendingAssignments: number;
   submissionRate: number;
+  lateSubmittedAssignments: number;
 }
 
 export default function SubmissionStatusIndicator({ userId, className = '' }: SubmissionStatusIndicatorProps) {
@@ -21,7 +21,8 @@ export default function SubmissionStatusIndicator({ userId, className = '' }: Su
     totalAssignments: 0,
     submittedAssignments: 0,
     pendingAssignments: 0,
-    submissionRate: 0
+    submissionRate: 0,
+    lateSubmittedAssignments: 0
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,14 +43,18 @@ export default function SubmissionStatusIndicator({ userId, className = '' }: Su
         const submittedAssignments = submissions.length;
         const pendingAssignments = totalAssignments - submittedAssignments;
         const submissionRate = totalAssignments > 0 ? (submittedAssignments / totalAssignments) * 100 : 0;
+        const lateSubmittedAssignments = submissions.filter(
+          (s: { is_late?: boolean | null }) => Boolean(s.is_late)
+        ).length;
 
         setStats({
           totalAssignments,
           submittedAssignments,
           pendingAssignments,
-          submissionRate
+          submissionRate,
+          lateSubmittedAssignments
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Error fetching submission stats:', err);
         setError('שגיאה בטעינת נתוני ההגשות');
       } finally {
@@ -111,11 +116,6 @@ export default function SubmissionStatusIndicator({ userId, className = '' }: Su
       </div>
       
       <div className={`rounded-lg border p-3 ${getStatusColor(stats.submittedAssignments, stats.totalAssignments)}`}>
-        <div className="flex items-center justify-between mb-2">
-          <span className="font-medium">התקדמות</span>
-          <span className="text-xl font-bold">{Math.round(stats.submissionRate)}%</span>
-        </div>
-        
         <div className="w-full bg-white bg-opacity-50 rounded-full h-2 mb-3">
           <div 
             className="h-2 rounded-full transition-all duration-300"
@@ -130,7 +130,7 @@ export default function SubmissionStatusIndicator({ userId, className = '' }: Su
         <div className="grid grid-cols-3 gap-2 text-sm">
           <div className="text-center">
             <div className="font-semibold">{stats.totalAssignments}</div>
-            <div className="opacity-75">סה"כ מטלות</div>
+            <div className="opacity-75">סה״כ מטלות</div>
           </div>
           <div className="text-center">
             <div className="font-semibold">{stats.submittedAssignments}</div>
@@ -145,6 +145,11 @@ export default function SubmissionStatusIndicator({ userId, className = '' }: Su
       
       <div className="mt-3 text-sm text-slate-600">
         <p>{getStatusMessage(stats.submittedAssignments, stats.totalAssignments)}</p>
+        {stats.lateSubmittedAssignments > 0 && (
+          <p className="mt-1 text-xs text-orange-700">
+            {stats.lateSubmittedAssignments} מההגשות הוגשו באיחור וייבדקו בציון מופחת
+          </p>
+        )}
       </div>
     </div>
   );

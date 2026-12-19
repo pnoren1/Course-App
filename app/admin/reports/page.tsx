@@ -25,6 +25,8 @@ interface StudentRow {
   viewingRate: number;
   lastSubmissionDate: string | null;
   currentUnit: { unitId: number; unitTitle: string; unitOrder: number } | null;
+  /** Assignments-only overall grade (approved grades over the total assignment count) */
+  overallGrade: number;
 }
 
 interface UnitDistItem {
@@ -223,7 +225,7 @@ export default function ReportsPage() {
     .sort((a, b) => {
       let cmp = 0;
       if (sortBy === 'name') cmp = a.userName.localeCompare(b.userName, 'he');
-      else cmp = a.submissionRate - b.submissionRate;
+      else cmp = a.overallGrade - b.overallGrade;
       return sortDir === 'asc' ? cmp : -cmp;
     });
 
@@ -516,12 +518,11 @@ function StudentTable({ students }: { students: StudentRow[] }) {
             <th className="px-4 py-2 text-right font-medium">שם</th>
             <th className="px-4 py-2 text-right font-medium">קבוצה</th>
             <th className="px-4 py-2 text-center font-medium">כניסה</th>
-            <th className="px-4 py-2 text-center font-medium">% הגשות</th>
             <th className="px-4 py-2 text-center font-medium">מטלות</th>
-            <th className="px-4 py-2 text-center font-medium">% צפייה</th>
             <th className="px-4 py-2 text-center font-medium">סרטונים</th>
             <th className="px-4 py-2 text-right font-medium">הגשה אחרונה</th>
             <th className="px-4 py-2 text-right font-medium">יחידה נוכחית</th>
+            <th className="px-4 py-2 text-center font-medium">ציון כולל</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100">
@@ -533,17 +534,7 @@ function StudentTable({ students }: { students: StudentRow[] }) {
               </td>
               <td className="px-4 py-2.5 text-gray-500 text-xs">{s.groupName ?? s.organizationName ?? '—'}</td>
               <td className="px-4 py-2.5 text-center">{s.hasLoggedIn ? '✅' : '🔴'}</td>
-              <td className="px-4 py-2.5 text-center">
-                <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${rateColor(s.submissionRate)}`}>
-                  {s.submissionRate}%
-                </span>
-              </td>
               <td className="px-4 py-2.5 text-center text-gray-600">{s.submittedAssignments}/{s.totalAssignments}</td>
-              <td className="px-4 py-2.5 text-center">
-                <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${rateColor(s.viewingRate)}`}>
-                  {s.viewingRate}%
-                </span>
-              </td>
               <td className="px-4 py-2.5 text-center text-gray-600">{s.watchedLessons}/{s.totalLessons}</td>
               <td className="px-4 py-2.5 text-xs text-gray-500">
                 {s.lastSubmissionDate
@@ -551,6 +542,14 @@ function StudentTable({ students }: { students: StudentRow[] }) {
                   : '—'}
               </td>
               <td className="px-4 py-2.5 text-xs text-gray-500">{s.currentUnit?.unitTitle ?? 'טרם הגיש'}</td>
+              <td className="px-4 py-2.5 text-center">
+                <span
+                  title="ממוצע ציוני המטלות בלבד; מטלה שלא אושרה נספרת כ־0"
+                  className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${rateColor(s.overallGrade)}`}
+                >
+                  {s.overallGrade}%
+                </span>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -665,9 +664,7 @@ function GradesTab({
             </thead>
             <tbody className="divide-y divide-gray-100">
               {students.map((s) => {
-                const grade = s.totalAssignments > 0
-                  ? Math.round((s.submittedAssignments / s.totalAssignments) * 100)
-                  : 0;
+                const grade = s.overallGrade;
                 return (
                   <tr
                     key={s.userId}

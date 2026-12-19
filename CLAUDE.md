@@ -129,6 +129,8 @@ export async function GET(request: NextRequest) {
 - Statuses come from `lib/types/submission-status.ts` (`submitted`, `approved`, `needs_revision`). Use the enum and its Hebrew label and style helpers. Never hardcode status strings.
 - The admin submissions screen is server-paginated: it fetches `/api/admin/submissions` with page/limit and filter params (status, assignment, organization, group, dates, free-text search). Don't reintroduce a client-side full-table fetch. `with_comments` filtering stays client-side (page-local) because comment counts are not stored on the submission row.
 - `SubmissionExport` accepts an `exportUrl`; when provided it fetches all matching rows for the CSV instead of exporting only the current page.
+- Late status (`is_late`, `late_penalty_percent`) is set only by the DB trigger `set_submission_late_snapshot` (DB clock, `Asia/Jerusalem`). Don't compute it in the client. Students can't change late/grade fields (`protect_submission_grading_fields`).
+- Plan dates are Israel calendar days. In TS use `lib/utils/israel-time.ts` (via `plan-deadline.ts`), never local-time `Date` getters, because the server's time zone is unknown.
 
 ## Conventions
 

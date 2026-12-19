@@ -243,6 +243,12 @@ export interface Database {
           user_id: string;
           submission_date: string;
           status: string;
+          is_late: boolean;
+          late_penalty_percent: number | null;
+          grade: number | null;
+          feedback: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
           created_at: string;
         };
         Insert: {
@@ -251,6 +257,12 @@ export interface Database {
           user_id: string;
           submission_date?: string;
           status?: string;
+          is_late?: boolean;
+          late_penalty_percent?: number | null;
+          grade?: number | null;
+          feedback?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
           created_at?: string;
         };
         Update: {
@@ -259,6 +271,12 @@ export interface Database {
           user_id?: string;
           submission_date?: string;
           status?: string;
+          is_late?: boolean;
+          late_penalty_percent?: number | null;
+          grade?: number | null;
+          feedback?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -430,12 +448,125 @@ export interface Database {
           }
         ];
       };
+      course_grades: {
+        Row: {
+          id: number;
+          user_id: string;
+          course_id: string;
+          lesson_completion_percentage: number | null;
+          assignment_completion_percentage: number | null;
+          total_grade: number | null;
+          last_updated: string;
+        };
+        Insert: {
+          id?: number;
+          user_id: string;
+          course_id: string;
+          lesson_completion_percentage?: number | null;
+          assignment_completion_percentage?: number | null;
+          total_grade?: number | null;
+          last_updated?: string;
+        };
+        Update: {
+          id?: number;
+          user_id?: string;
+          course_id?: string;
+          lesson_completion_percentage?: number | null;
+          assignment_completion_percentage?: number | null;
+          total_grade?: number | null;
+          last_updated?: string;
+        };
+        Relationships: [];
+      };
+      learning_plans: {
+        Row: {
+          id: string;
+          group_id: string;
+          late_penalty_percent: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          group_id: string;
+          late_penalty_percent?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          group_id?: string;
+          late_penalty_percent?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      learning_plan_periods: {
+        Row: {
+          id: string;
+          plan_id: string;
+          title: string;
+          order_index: number;
+          starts_on: string;
+          ends_on: string;
+          late_penalty_percent: number | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          plan_id: string;
+          title: string;
+          order_index?: number;
+          starts_on: string;
+          ends_on: string;
+          late_penalty_percent?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          plan_id?: string;
+          title?: string;
+          order_index?: number;
+          starts_on?: string;
+          ends_on?: string;
+          late_penalty_percent?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      learning_plan_period_items: {
+        Row: {
+          id: string;
+          period_id: string;
+          lesson_id: string | null;
+          assignment_id: number | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          period_id: string;
+          lesson_id?: string | null;
+          assignment_id?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          period_id?: string;
+          lesson_id?: string | null;
+          assignment_id?: number | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       user_profile: {
         Row: {
           id: string;
           user_id: string;
-          user_name: string | null;
-          email: string | null;
+          user_name: string | null;          email: string | null;
           role: string;
           organization_id: string | null;
           group_id: string | null;
@@ -704,6 +835,16 @@ export interface Database {
       [_ in never]: never;
     };
     Functions: {
+      save_learning_plan: {
+        Args: {
+          p_group_id: string;
+          p_late_penalty_percent: number;
+          p_periods: any;
+          p_update_deadline?: boolean;
+          p_course_deadline?: string | null;
+        };
+        Returns: string;
+      };
       is_admin: {
         Args: {};
         Returns: boolean;

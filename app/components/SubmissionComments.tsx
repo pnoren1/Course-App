@@ -1,8 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- manual joins use loose row shapes */
 "use client";
 
 import { useState, useEffect } from 'react';
 import { rlsSupabase } from '@/lib/supabase';
-import UserGroupDisplay from './UserGroupDisplay';
 import { SubmissionComment } from '@/lib/types/assignment';
 
 interface SubmissionCommentsProps {
@@ -81,23 +81,40 @@ export default function SubmissionComments({ submissionId, onCommentAdded, showA
 
       // Get user profiles for comment authors with organization and group information
       const userIds = [...new Set(commentsData.map((c: any) => c.user_id))];
-      const { data: profilesData, error: profilesError } = await rlsSupabase
+      const { data: profilesRowsRaw, error: profilesError } = await rlsSupabase
         .from('user_profile')
-        .select(`
-          *,
-          organization:organizations(id, name),
-          group:groups(id, name)
-        `)
+        .select('*')
         .in('user_id', userIds);
 
       if (profilesError) {
         console.error('Error loading user profiles for comments:', profilesError);
       }
 
+      const profilesRows: any[] = profilesRowsRaw ?? [];
+
+      // Fetch organization/group names separately and join manually
+      const orgIds = [...new Set(profilesRows.map((p: any) => p.organization_id).filter(Boolean))];
+      const groupIds = [...new Set(profilesRows.map((p: any) => p.group_id).filter(Boolean))];
+      const [orgsRes, groupsRes] = await Promise.all([
+        orgIds.length > 0
+          ? rlsSupabase.from('organizations').select('id, name').in('id', orgIds)
+          : Promise.resolve({ data: [] as any[] }),
+        groupIds.length > 0
+          ? rlsSupabase.from('groups').select('id, name').in('id', groupIds)
+          : Promise.resolve({ data: [] as any[] })
+      ]);
+      const orgById = new Map<string, any>((orgsRes.data ?? []).map((o: any) => [o.id, o]));
+      const groupById = new Map<string, any>((groupsRes.data ?? []).map((g: any) => [g.id, g]));
+      const profilesData: any[] = profilesRows.map((p: any) => ({
+        ...p,
+        organization: p.organization_id ? orgById.get(p.organization_id) ?? null : null,
+        group: p.group_id ? groupById.get(p.group_id) ?? null : null
+      }));
+
       // Manual join
       const commentsWithProfiles = commentsData.map((comment: any) => ({
         ...comment,
-        user_profile: profilesData?.find((p: any) => p.user_id === comment.user_id) || null
+        user_profile: profilesData.find((p: any) => p.user_id === comment.user_id) || null
       }));
 
       setComments(commentsWithProfiles as any[]);
@@ -123,13 +140,7 @@ export default function SubmissionComments({ submissionId, onCommentAdded, showA
         return;
       }
 
-      // Check user profile for debugging
-      const { data: profile, error: profileError } = await rlsSupabase
-        .from('user_profile')
-        .select('*')
-        .eq('user_id', user.id)
-        .single();
-      
+      // Insert the comment first; the author profile is fetched afterwards
       const { data: commentData, error } = await rlsSupabase
         .from('submission_comments')
         .insert({
@@ -167,19 +178,33 @@ export default function SubmissionComments({ submissionId, onCommentAdded, showA
       }
 
       // Get user profile for the new comment with organization and group information
-      const { data: profileData } = await rlsSupabase
+      const { data: profileRowRaw } = await rlsSupabase
         .from('user_profile')
-        .select(`
-          *,
-          organization:organizations(id, name),
-          group:groups(id, name)
-        `)
+        .select('*')
         .eq('user_id', user.id)
         .single();
 
+      const profileRow: any = profileRowRaw ?? null;
+      let profileData: any = null;
+      if (profileRow) {
+        const [orgRes, groupRes] = await Promise.all([
+          profileRow.organization_id
+            ? rlsSupabase.from('organizations').select('id, name').eq('id', profileRow.organization_id).single()
+            : Promise.resolve({ data: null }),
+          profileRow.group_id
+            ? rlsSupabase.from('groups').select('id, name').eq('id', profileRow.group_id).single()
+            : Promise.resolve({ data: null })
+        ]);
+        profileData = {
+          ...profileRow,
+          organization: orgRes?.data ?? null,
+          group: groupRes?.data ?? null
+        };
+      }
+
       const commentWithProfile = {
         ...commentData,
-        user_profile: profileData || null
+        user_profile: profileData
       };
 
       setComments(prev => [...prev, commentWithProfile as any]);

@@ -5,7 +5,7 @@ import SessionTimeoutProvider from "../components/SessionTimeoutProvider";
 import { rlsSupabase, supabaseUtils } from "@/lib/supabase";
 import { courseAcknowledgmentService } from "../../lib/services/courseAcknowledgmentService";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useMemo, useState, Suspense } from "react";
 import WelcomePopup from "./components/WelcomePopup";
 // import data from "./lessons.json";
 
@@ -13,6 +13,7 @@ import CourseHeader from "./components/CourseHeader";
 import UnitSection from "./components/UnitSection";
 import SubmissionStatusIndicator from "./components/SubmissionStatusIndicator";
 import DeadlineBanner from "./components/DeadlineBanner";
+import LearningPlanPanel from "./components/LearningPlanPanel";
 import type { Lesson, Unit } from "./types";
 import { useUserRole } from "@/lib/hooks/useUserRole";
 import type { VideoView } from "@/lib/types/videoView";
@@ -36,6 +37,7 @@ function CourseContent({ userRoleData }: { userRoleData: any }) {
   const [videoViewsLoading, setVideoViewsLoading] = useState(false);
   const [videoViewsError, setVideoViewsError] = useState<string | null>(null);
   const [courseDeadline, setCourseDeadline] = useState<string | null>(null);
+  const [learningPlanData, setLearningPlanData] = useState<any>(null);
 
   // Get user from userRoleData instead of separate API call
   useEffect(() => {
@@ -139,6 +141,25 @@ function CourseContent({ userRoleData }: { userRoleData: any }) {
     };
 
     fetchDeadline();
+  }, [user?.id]);
+
+  // Fetch the group's learning plan (periods, per-assignment deadlines and penalties)
+  useEffect(() => {
+    const fetchLearningPlan = async () => {
+      if (!user?.id) return;
+      try {
+        const { authenticatedFetch } = await import('@/lib/utils/api-helpers');
+        const response = await authenticatedFetch('/api/course/learning-plan');
+        if (!response.ok) return;
+        const data = await response.json();
+        setLearningPlanData(data?.hasPlan ? data : null);
+      } catch (error) {
+        console.error('Error fetching learning plan:', error);
+        // Non-blocking — course content and submissions work without a plan
+      }
+    };
+
+    fetchLearningPlan();
   }, [user?.id]);
 
   // Function to refresh user submissions
@@ -325,6 +346,43 @@ function CourseContent({ userRoleData }: { userRoleData: any }) {
     return videoViews.some(view => view.lesson_id === String(lessonId));
   };
 
+  // ── Learning-plan derived context for the course UI ─────────────────────────
+  const planInfo = useMemo(() => {
+    if (!learningPlanData) return undefined;
+    return {
+      meetingByAssignmentId: learningPlanData.periodByAssignmentId ?? {},
+      meetingByLessonId: learningPlanData.periodByLessonId ?? {},
+      assignmentDeadlines: learningPlanData.assignmentDeadlines ?? {},
+      assignmentPenalties: learningPlanData.assignmentPenalties ?? {},
+      courseDeadlineIso: learningPlanData.courseDeadline ?? courseDeadline ?? null
+    };
+  }, [learningPlanData, courseDeadline]);
+
+  const lessonTitleById = useMemo(() => {
+    const map: Record<string, string> = {};
+    units.forEach((unit) => unit.lessons.forEach((lesson) => { map[String(lesson.id)] = lesson.title; }));
+    return map;
+  }, [units]);
+
+  const assignmentTitleById = useMemo(() => {
+    const map: Record<number, string> = {};
+    units.forEach((unit) => (unit.assignments ?? []).forEach((a: any) => { map[a.id] = a.title; }));
+    return map;
+  }, [units]);
+
+  const watchedLessonIds = useMemo(
+    () => new Set(videoViews.map((view) => String(view.lesson_id))),
+    [videoViews]
+  );
+
+  const submissionByAssignmentId = useMemo(() => {
+    const record: Record<number, { status: string; is_late?: boolean | null }> = {};
+    userSubmissions.forEach((submission: any, assignmentId: number) => {
+      record[assignmentId] = { status: submission.status, is_late: submission.is_late ?? null };
+    });
+    return record;
+  }, [userSubmissions]);
+
   return (
     <div className="bg-slate-50">
       {/* Welcome Popup - Requirements 3.1, 3.2 */}
@@ -392,6 +450,18 @@ function CourseContent({ userRoleData }: { userRoleData: any }) {
               </div>
             )}
 
+            {/* Learning-plan panel — meetings, progress and deadlines (no grades) */}
+            {learningPlanData?.plan?.periods && (
+              <LearningPlanPanel
+                periods={learningPlanData.plan.periods}
+                lessonTitleById={lessonTitleById}
+                assignmentTitleById={assignmentTitleById}
+                courseDeadlineIso={learningPlanData.courseDeadline ?? courseDeadline ?? null}
+                watchedLessonIds={watchedLessonIds}
+                submissionByAssignmentId={submissionByAssignmentId}
+              />
+            )}
+
             {loading && (
               <div className="flex items-center justify-center py-16">
                 <div className="flex items-center gap-3 text-slate-600">
@@ -456,6 +526,7 @@ function CourseContent({ userRoleData }: { userRoleData: any }) {
                       watchedLessons={videoViews}
                       onLessonViewed={handleLessonViewed}
                       isDeadlinePassed={isDeadlinePassed}
+                      planInfo={planInfo}
                     />
                   );
                 })}

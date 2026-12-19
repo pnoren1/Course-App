@@ -2,8 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import type { Unit } from "../types";
-import { Assignment, AssignmentSubmission } from "../../../lib/types/assignment";
-import { assignmentService } from "../../../lib/services/assignmentService";
+import { AssignmentSubmission } from "../../../lib/types/assignment";
 import { VideoView } from "../../../lib/types/videoView";
 import LessonItem from "./LessonItem";
 import FeedbackButton from "@/app/components/FeedbackButton";
@@ -36,6 +35,14 @@ type Props = {
   watchedLessons?: VideoView[];
   onLessonViewed?: (lessonId: number | string) => void;
   isDeadlinePassed?: boolean;
+  /** Learning-plan context maps (string-keyed) built on the course page */
+  planInfo?: {
+    meetingByAssignmentId?: Record<string, { orderIndex: number }>;
+    meetingByLessonId?: Record<string, { orderIndex: number }>;
+    assignmentDeadlines?: Record<string, string>;
+    assignmentPenalties?: Record<string, number>;
+    courseDeadlineIso?: string | null;
+  };
 };
 
 export default function UnitSection({ 
@@ -50,7 +57,8 @@ export default function UnitSection({
   onRefreshSubmissions,
   watchedLessons = [],
   onLessonViewed,
-  isDeadlinePassed = false
+  isDeadlinePassed = false,
+  planInfo
 }: Props) {
   
   const [userSubmissions, setUserSubmissions] = useState<Map<number, AssignmentSubmission>>(propUserSubmissions || new Map());
@@ -216,6 +224,11 @@ export default function UnitSection({
                   userId={userId}
                   isWatched={isWatched}
                   onViewed={() => onLessonViewed?.(lesson.id)}
+                  meetingLabel={
+                    planInfo?.meetingByLessonId?.[String(lesson.id)]
+                      ? `מפגש ${planInfo.meetingByLessonId[String(lesson.id)].orderIndex}`
+                      : null
+                  }
                 />
               );
             })}
@@ -268,6 +281,14 @@ export default function UnitSection({
                       onSubmissionComplete={handleSubmissionComplete}
                       userId={userId || ''}
                       isDeadlinePassed={isDeadlinePassed}
+                      meetingLabel={
+                        planInfo?.meetingByAssignmentId?.[String(assignment.id)]
+                          ? `מפגש ${planInfo.meetingByAssignmentId[String(assignment.id)].orderIndex}`
+                          : null
+                      }
+                      deadlineIso={planInfo?.assignmentDeadlines?.[String(assignment.id)] ?? null}
+                      penaltyPercent={planInfo?.assignmentPenalties?.[String(assignment.id)] ?? null}
+                      courseDeadlineIso={planInfo?.courseDeadlineIso ?? null}
                     />
                   ))}
                 </div>

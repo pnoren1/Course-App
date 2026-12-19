@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS public.assignment_submissions (
   reviewed_by uuid,
   grade numeric,
   feedback text,
+  is_late boolean DEFAULT false NOT NULL,
+  late_penalty_percent numeric,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
@@ -72,6 +74,37 @@ CREATE TABLE IF NOT EXISTS public.groups (
   organization_id uuid NOT NULL,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
+);
+
+-- Table: learning_plans
+CREATE TABLE IF NOT EXISTS public.learning_plans (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  group_id uuid NOT NULL,
+  late_penalty_percent numeric DEFAULT 10.00 NOT NULL,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+
+-- Table: learning_plan_periods
+CREATE TABLE IF NOT EXISTS public.learning_plan_periods (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  plan_id uuid NOT NULL,
+  title text NOT NULL,
+  order_index integer DEFAULT 1 NOT NULL,
+  starts_on date NOT NULL,
+  ends_on date NOT NULL,
+  late_penalty_percent numeric,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+
+-- Table: learning_plan_period_items
+CREATE TABLE IF NOT EXISTS public.learning_plan_period_items (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  period_id uuid NOT NULL,
+  lesson_id uuid,
+  assignment_id integer,
+  created_at timestamptz DEFAULT now()
 );
 
 -- Table: lesson_files
@@ -281,6 +314,15 @@ ALTER TABLE public.video_views
 ALTER TABLE public.feedback
   ADD CONSTRAINT feedback_pkey PRIMARY KEY (id);
 
+ALTER TABLE public.learning_plans
+  ADD CONSTRAINT learning_plans_pkey PRIMARY KEY (id);
+
+ALTER TABLE public.learning_plan_periods
+  ADD CONSTRAINT learning_plan_periods_pkey PRIMARY KEY (id);
+
+ALTER TABLE public.learning_plan_period_items
+  ADD CONSTRAINT learning_plan_period_items_pkey PRIMARY KEY (id);
+
 
 -- ============================================
 -- FOREIGN KEY CONSTRAINTS
@@ -305,6 +347,34 @@ ALTER TABLE public.lesson_files
   ADD CONSTRAINT lesson_files_lesson_fk
   FOREIGN KEY (lesson_id)
   REFERENCES public.lessons(id) ON DELETE CASCADE;
+
+ALTER TABLE public.learning_plans
+  ADD CONSTRAINT learning_plans_group_id_fkey
+  FOREIGN KEY (group_id)
+  REFERENCES public.groups(id) ON DELETE CASCADE;
+
+ALTER TABLE public.learning_plans
+  ADD CONSTRAINT learning_plans_group_id_key UNIQUE (group_id);
+
+ALTER TABLE public.learning_plan_periods
+  ADD CONSTRAINT learning_plan_periods_plan_id_fkey
+  FOREIGN KEY (plan_id)
+  REFERENCES public.learning_plans(id) ON DELETE CASCADE;
+
+ALTER TABLE public.learning_plan_period_items
+  ADD CONSTRAINT learning_plan_period_items_period_id_fkey
+  FOREIGN KEY (period_id)
+  REFERENCES public.learning_plan_periods(id) ON DELETE CASCADE;
+
+ALTER TABLE public.learning_plan_period_items
+  ADD CONSTRAINT learning_plan_period_items_lesson_id_fkey
+  FOREIGN KEY (lesson_id)
+  REFERENCES public.lessons(id) ON DELETE CASCADE;
+
+ALTER TABLE public.learning_plan_period_items
+  ADD CONSTRAINT learning_plan_period_items_assignment_id_fkey
+  FOREIGN KEY (assignment_id)
+  REFERENCES public.assignments(id) ON DELETE CASCADE;
 
 ALTER TABLE public.lessons
   ADD CONSTRAINT lessons_unit_fk
@@ -390,6 +460,15 @@ CREATE INDEX idx_course_grades_user_course ON public.course_grades USING btree (
 
 CREATE INDEX idx_groups_organization_id ON public.groups USING btree (organization_id);
 
+-- Lessons/assignments may appear in plans of several groups (uniqueness per plan is enforced by save_learning_plan)
+CREATE INDEX idx_learning_plan_items_lesson ON public.learning_plan_period_items USING btree (lesson_id) WHERE (lesson_id IS NOT NULL);
+
+CREATE INDEX idx_learning_plan_items_assignment ON public.learning_plan_period_items USING btree (assignment_id) WHERE (assignment_id IS NOT NULL);
+
+CREATE INDEX idx_learning_plan_periods_plan ON public.learning_plan_periods USING btree (plan_id, order_index);
+
+CREATE INDEX idx_learning_plan_items_period ON public.learning_plan_period_items USING btree (period_id);
+
 CREATE INDEX idx_groups_name ON public.groups USING btree (name);
 
 CREATE UNIQUE INDEX unique_group_name_per_org ON public.groups USING btree (name, organization_id);
@@ -454,6 +533,169 @@ CREATE INDEX idx_feedback_created_at ON public.feedback USING btree (created_at 
 -- ============================================
 -- FUNCTIONS
 -- ============================================
+
+CREATE OR REPLACE FUNCTION public.set_submission_late_snapshot()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_group_id uuid;
+    v_ends_on date;
+    v_period_penalty numeric;
+    v_plan_penalty numeric;
+    v_israel_today date;
+BEGIN
+    NEW.is_late := false;
+    NEW.late_penalty_percent := NULL;
+
+    BEGIN
+        SELECT up.group_id INTO v_group_id
+        FROM public.user_profile up
+        WHERE up.user_id = NEW.user_id
+        LIMIT 1;
+
+        IF v_group_id IS NULL THEN
+            RETURN NEW;
+        END IF;
+
+        SELECT p.ends_on, p.late_penalty_percent, lp.late_penalty_percent
+        INTO v_ends_on, v_period_penalty, v_plan_penalty
+        FROM public.learning_plans lp
+        JOIN public.learning_plan_periods p ON p.plan_id = lp.id
+        JOIN public.learning_plan_period_items i ON i.period_id = p.id
+        WHERE lp.group_id = v_group_id
+          AND i.assignment_id = NEW.assignment_id
+        ORDER BY p.order_index, p.starts_on
+        LIMIT 1;
+
+        IF v_ends_on IS NULL THEN
+            RETURN NEW;
+        END IF;
+
+        v_israel_today := (now() AT TIME ZONE 'Asia/Jerusalem')::date;
+
+        IF v_israel_today > v_ends_on THEN
+            NEW.is_late := true;
+            NEW.late_penalty_percent :=
+                LEAST(100, GREATEST(0, COALESCE(v_period_penalty, v_plan_penalty, 0)));
+        END IF;
+    EXCEPTION WHEN OTHERS THEN
+        RAISE WARNING 'set_submission_late_snapshot failed (defaulting to on time): %', SQLERRM;
+        NEW.is_late := false;
+        NEW.late_penalty_percent := NULL;
+    END;
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.protect_submission_grading_fields()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF auth.uid() IS NULL OR public.is_admin() OR public.has_role('org_admin') THEN
+        RETURN NEW;
+    END IF;
+
+    NEW.is_late := OLD.is_late;
+    NEW.late_penalty_percent := OLD.late_penalty_percent;
+    NEW.grade := OLD.grade;
+    NEW.reviewed_at := OLD.reviewed_at;
+    NEW.reviewed_by := OLD.reviewed_by;
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.save_learning_plan(
+    p_group_id uuid,
+    p_late_penalty_percent numeric,
+    p_periods jsonb,
+    p_update_deadline boolean DEFAULT false,
+    p_course_deadline timestamptz DEFAULT NULL
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+    v_plan_id uuid;
+    v_period jsonb;
+    v_period_id uuid;
+    v_index integer := 0;
+BEGIN
+    IF p_periods IS NULL OR jsonb_typeof(p_periods) <> 'array' THEN
+        RAISE EXCEPTION 'p_periods must be a json array';
+    END IF;
+
+    -- Duplicate lessons / assignments inside the same plan
+    IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(p_periods) per,
+             jsonb_array_elements_text(COALESCE(per->'lesson_ids', '[]'::jsonb)) l
+        GROUP BY l HAVING count(*) > 1
+    ) THEN
+        RAISE EXCEPTION 'duplicate lesson in plan';
+    END IF;
+    IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(p_periods) per,
+             jsonb_array_elements_text(COALESCE(per->'assignment_ids', '[]'::jsonb)) a
+        GROUP BY a HAVING count(*) > 1
+    ) THEN
+        RAISE EXCEPTION 'duplicate assignment in plan';
+    END IF;
+
+    INSERT INTO public.learning_plans (group_id, late_penalty_percent)
+    VALUES (p_group_id, p_late_penalty_percent)
+    ON CONFLICT (group_id) DO UPDATE
+        SET late_penalty_percent = EXCLUDED.late_penalty_percent
+    RETURNING id INTO v_plan_id;
+
+    -- Items cascade-delete with their periods
+    DELETE FROM public.learning_plan_periods WHERE plan_id = v_plan_id;
+
+    FOR v_period IN SELECT value FROM jsonb_array_elements(p_periods)
+    LOOP
+        v_index := v_index + 1;
+
+        INSERT INTO public.learning_plan_periods
+            (plan_id, title, order_index, starts_on, ends_on, late_penalty_percent)
+        VALUES (
+            v_plan_id,
+            btrim(v_period->>'title'),
+            v_index,
+            (v_period->>'starts_on')::date,
+            (v_period->>'ends_on')::date,
+            NULLIF(v_period->>'late_penalty_percent', '')::numeric
+        )
+        RETURNING id INTO v_period_id;
+
+        INSERT INTO public.learning_plan_period_items (period_id, lesson_id)
+        SELECT v_period_id, l::uuid
+        FROM jsonb_array_elements_text(COALESCE(v_period->'lesson_ids', '[]'::jsonb)) l;
+
+        INSERT INTO public.learning_plan_period_items (period_id, assignment_id)
+        SELECT v_period_id, a::integer
+        FROM jsonb_array_elements_text(COALESCE(v_period->'assignment_ids', '[]'::jsonb)) a;
+    END LOOP;
+
+    IF p_update_deadline THEN
+        UPDATE public.groups SET course_deadline = p_course_deadline WHERE id = p_group_id;
+    END IF;
+
+    RETURN v_plan_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.save_learning_plan(uuid, numeric, jsonb, boolean, timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.save_learning_plan(uuid, numeric, jsonb, boolean, timestamptz) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.save_learning_plan(uuid, numeric, jsonb, boolean, timestamptz) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.assign_user_role(target_user_id uuid, new_role text)
  RETURNS boolean
@@ -1029,6 +1271,10 @@ $function$
 
 CREATE TRIGGER update_assignment_submissions_updated_at BEFORE UPDATE ON public.assignment_submissions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+CREATE TRIGGER set_submission_late_snapshot BEFORE INSERT ON public.assignment_submissions FOR EACH ROW EXECUTE FUNCTION set_submission_late_snapshot();
+
+CREATE TRIGGER protect_submission_grading_fields BEFORE UPDATE ON public.assignment_submissions FOR EACH ROW EXECUTE FUNCTION protect_submission_grading_fields();
+
 CREATE TRIGGER update_assignments_updated_at BEFORE UPDATE ON public.assignments FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 CREATE TRIGGER trigger_update_groups_updated_at BEFORE UPDATE ON public.groups FOR EACH ROW EXECUTE FUNCTION update_groups_updated_at();
@@ -1063,6 +1309,12 @@ ALTER TABLE public.course_acknowledgments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.course_grades ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.groups ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.learning_plans ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.learning_plan_periods ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.learning_plan_period_items ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.lesson_files ENABLE ROW LEVEL SECURITY;
 

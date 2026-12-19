@@ -30,6 +30,15 @@ export interface AssignmentSubmission {
   submission_date: string;
   status: SubmissionStatusType;
   created_at: string;
+  /** Snapshot taken at submission time: submitted after the assignment's period ended */
+  is_late?: boolean;
+  /** Snapshot of the effective late penalty percent (0–100) at submission time */
+  late_penalty_percent?: number | null;
+  /** Final grade (0–100), set when the submission is approved */
+  grade?: number | null;
+  feedback?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
 }
 
 export interface SubmissionFile {

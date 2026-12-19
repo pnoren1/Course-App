@@ -53,24 +53,38 @@ export async function GET(request: NextRequest) {
     if (assignmentsError) throw assignmentsError;
     const totalAssignments = assignments?.length ?? 0;
 
-    // ── 3. Submissions ───────────────────────────────────────────────────────
+    // ── 3. Submissions (status + grade + late flag) ────────────────────────────
     const userIds = (students ?? []).map((s) => s.user_id);
-    let submissionCountByUser = new Map<string, number>();
+    type SubRow = { user_id: string; assignment_id: number; status: string; grade: number | null; is_late: boolean };
+    const submissionsByUser: Map<string, SubRow[]> = new Map<string, SubRow[]>();
 
     if (userIds.length > 0) {
       const { data: submissions, error: submissionsError } = await admin
         .from('assignment_submissions')
-        .select('user_id, assignment_id')
-        .in('user_id', userIds);
+        .select('user_id, assignment_id, status, grade, is_late')
+        .in('user_id', userIds)
+        .limit(5000);
       if (submissionsError) throw submissionsError;
 
-      (submissions ?? []).forEach((sub) => {
-        submissionCountByUser.set(
-          sub.user_id,
-          (submissionCountByUser.get(sub.user_id) ?? 0) + 1
-        );
+      (submissions ?? []).forEach((sub: SubRow) => {
+        const list = submissionsByUser.get(sub.user_id) ?? [];
+        list.push(sub);
+        submissionsByUser.set(sub.user_id, list);
       });
     }
+
+    // ── 3b. Stored course grades (assignments-only totals) ───────────────────
+    const { data: courseGrades } = await admin
+      .from('course_grades')
+      .select('user_id, total_grade')
+      .eq('course_id', 'aws-course')
+      .limit(5000);
+    const storedTotalByUser = new Map<string, number>(
+      ((courseGrades ?? []) as { user_id: string; total_grade: number | string | null }[]).map((g) => [
+        g.user_id,
+        Number(g.total_grade ?? 0)
+      ])
+    );
 
     // ── 4. Org / Group name lookup ───────────────────────────────────────────
     const { data: orgs } = await admin.from('organizations').select('id, name');
@@ -80,11 +94,22 @@ export async function GET(request: NextRequest) {
 
     // ── 5. Build CSV ─────────────────────────────────────────────────────────
     const BOM = '\uFEFF'; // UTF-8 BOM so Excel opens Hebrew correctly
-    const headers = ['שם', 'אימייל', 'ארגון', 'קבוצה', 'מטלות שהוגשו', 'סה"כ מטלות', 'ציון (%)'];
+    const headers = ['שם', 'אימייל', 'ארגון', 'קבוצה', 'מטלות שהוגשו', 'הוגשו באיחור', 'מטלות שאושרו', 'סה"כ מטלות', 'ציון קורס (מטלות בלבד)', 'ציון קורס שמור'];
 
     const rows = (students ?? []).map((s) => {
-      const submitted = submissionCountByUser.get(s.user_id) ?? 0;
-      const grade = totalAssignments > 0 ? Math.round((submitted / totalAssignments) * 100) : 0;
+      const subs = submissionsByUser.get(s.user_id) ?? [];
+      const submitted = subs.length;
+      const lateCount = subs.filter((sub) => sub.is_late).length;
+      const approvedCount = subs.filter((sub) => sub.status === 'approved').length;
+      // Assignments-only course grade: average over all assignments where an
+      // approved submission contributes its grade and anything else counts 0.
+      // Legacy approved rows without a stored grade read as 100 (on-time
+      // history), matching recalculateCourseGrade.
+      const gradeSum = subs
+        .filter((sub) => sub.status === 'approved')
+        .reduce((acc, sub) => acc + Number(sub.grade ?? 100), 0);
+      const grade = totalAssignments > 0 ? Math.round((gradeSum / totalAssignments) * 100) / 100 : 0;
+      const storedTotal = storedTotalByUser.get(s.user_id);
       const orgName = s.organization_id ? (orgMap.get(s.organization_id) ?? '') : '';
       const groupName = s.group_id ? (groupMap.get(s.group_id) ?? '') : '';
 
@@ -94,8 +119,11 @@ export async function GET(request: NextRequest) {
         csvEscape(orgName),
         csvEscape(groupName),
         submitted,
+        lateCount,
+        approvedCount,
         totalAssignments,
         grade,
+        storedTotal !== undefined ? storedTotal : ''
       ].join(',');
     });
 
@@ -112,7 +140,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    if (error instanceof Response) return error as any;
+    if (error instanceof Response) return error as unknown as NextResponse;
     console.error('Error in grade-report:', error);
     return NextResponse.json({ error: 'שגיאה בהפקת הדוח' }, { status: 500 });
   }

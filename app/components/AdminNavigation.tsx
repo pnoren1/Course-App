@@ -55,6 +55,18 @@ interface NavigationItem {
     )
   },
   {
+    id: 'learning-plans',
+    name: 'תכניות למידה',
+    href: '/admin/learning-plans',
+    description: 'פרקי זמן, דד־ליינים ועונש איחור לכל קבוצה',
+    orgAdminDescription: 'תכניות הלמידה של קבוצות הארגון',
+    icon: (
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M6 21h12a2 2 0 002-2V7a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+      </svg>
+    )
+  },
+  {
     id: 'student-progress',
     name: 'התקדמות תלמידים',
     href: '/admin/student-progress',

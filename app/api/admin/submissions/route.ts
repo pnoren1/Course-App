@@ -3,6 +3,12 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 import { getAuthenticatedUser } from '@/lib/supabase-server';
 import { SubmissionStatus, VALID_SUBMISSION_STATUSES } from '@/lib/types/submission-status';
 import { notifyRevisionRequired } from '@/lib/services/submissionNotifications';
+import {
+  approveSubmissionAndRecalc,
+  recalculateCourseGrade,
+  setSubmissionStatus,
+  asGradingClient,
+} from '@/lib/services/gradingService';
 
 export async function GET(request: NextRequest) {
   try {
@@ -312,7 +318,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { submissionId, status } = await request.json();
+    const { submissionId, status, gradeOverride } = await request.json();
 
     if (!submissionId || !status) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -321,6 +327,13 @@ export async function PATCH(request: NextRequest) {
     // Validate status
     if (!VALID_SUBMISSION_STATUSES.includes(status)) {
       return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+    }
+
+    if (gradeOverride !== undefined && gradeOverride !== null) {
+      const parsed = Number(gradeOverride);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+        return NextResponse.json({ error: 'דריסת הציון חייבת להיות מספר בין 0 ל־100' }, { status: 400 });
+      }
     }
 
     // If org_admin, verify they can update this submission
@@ -370,34 +383,60 @@ export async function PATCH(request: NextRequest) {
       .eq('id', submissionId)
       .single();
 
-    // Update submission using admin client (bypasses RLS)
+    // Update the submission through the grading service:
+    // approval computes the grade (100, or reduced by the late snapshot /
+    // manual override) and recalculates course_grades for the student.
+    try {
+      if (status === SubmissionStatus.APPROVED) {
+        await approveSubmissionAndRecalc(asGradingClient(supabaseAdmin), submissionId, user.id, gradeOverride ?? null);
+      } else {
+        const submissionRow = await supabaseAdmin
+          .from('assignment_submissions')
+          .select('user_id')
+          .eq('id', submissionId)
+          .limit(1);
+        const submissionUserId = submissionRow?.data?.[0]?.user_id;
+        await setSubmissionStatus(asGradingClient(supabaseAdmin), submissionId, status, user.id);
+        if (submissionUserId) {
+          await recalculateCourseGrade(asGradingClient(supabaseAdmin), submissionUserId);
+        }
+      }
+    } catch (gradingError: any) {
+      console.error('Error grading submission:', gradingError);
+      return NextResponse.json(
+        { error: gradingError?.message || 'Failed to grade submission' },
+        { status: 500 }
+      );
+    }
+
     const { data, error } = await supabaseAdmin
       .from('assignment_submissions')
-      .update({ status })
+      .select('*')
       .eq('id', submissionId)
-      .select()
-      .single();
+      .limit(1);
 
     if (error) {
       console.error('❌ Error updating submission status:', error);
-      
+
       // If it's the updated_at trigger error, provide a helpful message
       if (error.message?.includes('updated_at')) {
-        return NextResponse.json({ 
-          error: 'Database schema issue detected. Please run the latest migrations to fix the updated_at column.' 
+        return NextResponse.json({
+          error: 'Database schema issue detected. Please run the latest migrations to fix the updated_at column.'
         }, { status: 500 });
       }
-      
-      return NextResponse.json({ 
-        error: `Failed to update submission status: ${error.message || error.code || 'Unknown error'}` 
+
+      return NextResponse.json({
+        error: `Failed to update submission status: ${error.message || error.code || 'Unknown error'}`
       }, { status: 500 });
     }
+
+    const updated = data?.[0] ?? null;
 
     if (status === SubmissionStatus.NEEDS_REVISION && previous?.status !== SubmissionStatus.NEEDS_REVISION) {
       await notifyRevisionRequired(supabaseAdmin, [submissionId]);
     }
 
-    return NextResponse.json({ submission: data });
+    return NextResponse.json({ submission: updated });
   } catch (error: any) {
     console.error('❌ Error in submissions PATCH API:', error);
     return NextResponse.json({ 

@@ -158,9 +158,16 @@ export class AssignmentService {
 
   async createSubmission(submission: Omit<AssignmentSubmission, 'id' | 'created_at'>): Promise<AssignmentSubmission> {
     try {
+      // is_late / late_penalty_percent are set by the DB trigger
+      // set_submission_late_snapshot (DB clock, Israel time) — never by the client.
+      const { is_late: _isLate, late_penalty_percent: _penalty, ...row } =
+        submission as typeof submission & { is_late?: unknown; late_penalty_percent?: unknown };
+      void _isLate;
+      void _penalty;
+
       const { data, error } = await rlsSupabase
         .from('assignment_submissions')
-        .insert(submission)
+        .insert(row)
         .select()
         .single();
 

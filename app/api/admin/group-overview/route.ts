@@ -36,6 +36,7 @@ export async function GET(request: NextRequest) {
     if (groupFilter) {
       studentsQuery = studentsQuery.eq('group_id', groupFilter);
     }
+    studentsQuery = studentsQuery.limit(5000);
 
     const { data: students, error: studentsError } = await studentsQuery;
     if (studentsError) throw studentsError;
@@ -48,7 +49,8 @@ export async function GET(request: NextRequest) {
     // ── 2. Assignments (total count) ─────────────────────────────────────────
     const { data: assignments, error: assignmentsError } = await admin
       .from('assignments')
-      .select('id, title, unit_id, units!inner(title, order)');
+      .select('id, title, unit_id, units!inner(title, order)')
+      .limit(2000);
 
     if (assignmentsError) throw assignmentsError;
     const totalAssignments = assignments?.length ?? 0;
@@ -56,8 +58,9 @@ export async function GET(request: NextRequest) {
     // ── 3. Submissions ───────────────────────────────────────────────────────
     const { data: submissions, error: submissionsError } = await admin
       .from('assignment_submissions')
-      .select('user_id, assignment_id, submission_date, status')
-      .in('user_id', userIds);
+      .select('user_id, assignment_id, submission_date, status, grade')
+      .in('user_id', userIds)
+      .limit(5000);
 
     if (submissionsError) throw submissionsError;
 
@@ -65,27 +68,30 @@ export async function GET(request: NextRequest) {
     const { data: videoViews, error: videoViewsError } = await admin
       .from('video_views')
       .select('user_id, lesson_id')
-      .in('user_id', userIds);
+      .in('user_id', userIds)
+      .limit(10000);
 
     if (videoViewsError) throw videoViewsError;
 
     // Total lessons
     const { data: lessons, error: lessonsError } = await admin
       .from('lessons')
-      .select('id');
+      .select('id')
+      .limit(2000);
     const totalLessons = lessons?.length ?? 0;
 
     // ── 5. Login status (course_acknowledgments) ──────────────────────────────
     const { data: acks, error: acksError } = await admin
       .from('course_acknowledgments')
       .select('user_id')
-      .in('user_id', userIds);
+      .in('user_id', userIds)
+      .limit(5000);
 
     const loggedInSet = new Set((acks ?? []).map((a) => a.user_id));
 
     // ── 6. Organizations & Groups lookup ─────────────────────────────────────
-    const { data: orgs } = await admin.from('organizations').select('id, name');
-    const { data: groups } = await admin.from('groups').select('id, name, organization_id');
+    const { data: orgs } = await admin.from('organizations').select('id, name').limit(2000);
+    const { data: groups } = await admin.from('groups').select('id, name, organization_id').limit(2000);
 
     const orgMap = new Map((orgs ?? []).map((o) => [o.id, o.name]));
     const groupMap = new Map((groups ?? []).map((g) => [g.id, { name: g.name, orgId: g.organization_id }]));
@@ -105,6 +111,37 @@ export async function GET(request: NextRequest) {
     const videosByUser = new Map<string, number>();
     (videoViews ?? []).forEach((v) => {
       videosByUser.set(v.user_id, (videosByUser.get(v.user_id) ?? 0) + 1);
+    });
+
+    // Overall grade — assignments only. Each approved submission contributes
+    // its stored grade (legacy approved rows without a grade read as 100);
+    // assignments with no approved submission contribute 0. The denominator
+    // is the total number of assignments, so the grade reflects both how
+    // many assignments were completed and the grade each one received.
+    const approvedGradeByUserAssignment = new Map<string, number>();
+    (submissions ?? []).forEach((sub) => {
+      if (sub.status !== 'approved') return;
+      const grade = Number(sub.grade ?? 100);
+      const key = `${sub.user_id}:${sub.assignment_id}`;
+      const current = approvedGradeByUserAssignment.get(key);
+      if (current === undefined || grade > current) {
+        approvedGradeByUserAssignment.set(key, grade);
+      }
+    });
+    const overallGradeByUser = new Map<string, number>();
+    userIds.forEach((userId) => {
+      if (totalAssignments === 0) {
+        overallGradeByUser.set(userId, 0);
+        return;
+      }
+      let sum = 0;
+      (assignments ?? []).forEach((a: { id: number }) => {
+        sum += approvedGradeByUserAssignment.get(`${userId}:${a.id}`) ?? 0;
+      });
+      overallGradeByUser.set(
+        userId,
+        Math.round((sum / totalAssignments) * 100) / 100
+      );
     });
 
     // Unit-level progress: which unit are students currently "at"
@@ -162,6 +199,7 @@ export async function GET(request: NextRequest) {
         viewingRate,
         lastSubmissionDate: lastSubmissionByUser.get(s.user_id) ?? null,
         currentUnit: studentCurrentUnit.get(s.user_id) ?? null,
+        overallGrade: overallGradeByUser.get(s.user_id) ?? 0,
       };
     });
 
@@ -170,7 +208,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ students: studentRows, summary, totalAssignments, totalLessons });
   } catch (error) {
-    if (error instanceof Response) return error as any;
+    if (error instanceof Response) return error as unknown as NextResponse;
     console.error('Error in group-overview:', error);
     return NextResponse.json({ error: 'שגיאה בטעינת הנתונים' }, { status: 500 });
   }

@@ -7,14 +7,30 @@ import { assignmentService } from '../../../lib/services/assignmentService';
 import FileUpload from './FileUpload';
 import SubmissionHistory from './SubmissionHistory';
 import SubmissionComments from '../../components/SubmissionComments';
+import AssignmentDeadlineChip from './AssignmentDeadlineChip';
 
 export default function AssignmentDisplay({ 
   assignment, 
   userSubmission, 
   onSubmissionComplete,
   userId,
-  isDeadlinePassed = false
-}: AssignmentDisplayProps & { userId: string; isDeadlinePassed?: boolean }) {
+  isDeadlinePassed = false,
+  meetingLabel,
+  deadlineIso,
+  penaltyPercent,
+  courseDeadlineIso
+}: AssignmentDisplayProps & {
+  userId: string;
+  isDeadlinePassed?: boolean;
+  /** "מפגש N" label from the group learning plan */
+  meetingLabel?: string | null;
+  /** End-of-day ISO deadline from the assignment's plan period */
+  deadlineIso?: string | null;
+  /** Effective late penalty percent (0–100) */
+  penaltyPercent?: number | null;
+  /** Group course deadline (final cutoff) */
+  courseDeadlineIso?: string | null;
+}) {
   const [submission, setSubmission] = useState<AssignmentSubmission | undefined>(userSubmission);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +125,32 @@ export default function AssignmentDisplay({
           
           {/* Assignment Status Badge */}
           <div className="flex flex-col items-end gap-2">
+            {meetingLabel && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full text-xs font-medium">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M6 21h12a2 2 0 002-2V7a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                {meetingLabel}
+              </span>
+            )}
+            {!submission && (
+              <AssignmentDeadlineChip
+                deadlineIso={deadlineIso ?? null}
+                penaltyPercent={penaltyPercent ?? null}
+                courseDeadlineIso={courseDeadlineIso ?? null}
+                submitted={false}
+              />
+            )}
+            {submission && submission.is_late && submission.status !== SubmissionStatus.APPROVED && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-700 border border-red-200 text-xs font-medium">
+                הוגשה באיחור — תיבדק בציון מופחת
+              </span>
+            )}
+            {submission && submission.status === SubmissionStatus.APPROVED && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                ציון: {submission.grade ?? 100}
+              </span>
+            )}
             {submission ? (
               <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-sm font-medium border ${getSubmissionStatusStyle(submission.status)}`}>
                 {submission.status === SubmissionStatus.SUBMITTED && (
