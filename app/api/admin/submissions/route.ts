@@ -97,7 +97,9 @@ export async function GET(request: NextRequest) {
     }
 
     // Search across user name, email, organization name, group name and assignment title
-    let assignmentIdFilter: number[] | null = null;
+    // A submission matches the search if its user matches OR its assignment matches
+    let assignmentIdFilter: number[] = [];
+    let searchUserIdFilter: string[] = [];
     if (search) {
       // PostgREST parses commas/parens inside .or() filters, so strip them from the pattern
       const sanitized = search.replace(/[,()]/g, ' ').trim();
@@ -139,36 +141,35 @@ export async function GET(request: NextRequest) {
         .ilike('title', like);
       assignmentIdFilter = assignmentMatches?.map(a => a.id) || [];
 
-      const hasUserMatches = searchUserIds.size > 0;
-      const hasAssignmentMatches = assignmentIdFilter.length > 0;
-      if (!hasUserMatches && !hasAssignmentMatches) {
-        return NextResponse.json({ submissions: [], total: 0, page, limit, totalPages: 0, counts: { total: 0, submitted: 0, needs_revision: 0, approved: 0 } });
-      }
+      // Keep only search-matched users that are inside the scope (org_admin / org / group filters)
+      const scopeSet = allowedUserIds === null ? null : new Set(allowedUserIds);
+      searchUserIdFilter = [...searchUserIds].filter(id => scopeSet === null || scopeSet.has(id));
 
-      if (hasUserMatches) {
-        allowedUserIds = allowedUserIds === null
-          ? [...searchUserIds]
-          : allowedUserIds.filter(id => searchUserIds.has(id));
-        if (allowedUserIds.length === 0 && !hasAssignmentMatches) {
-          return NextResponse.json({ submissions: [], total: 0, page, limit, totalPages: 0, counts: { total: 0, submitted: 0, needs_revision: 0, approved: 0 } });
-        }
+      if (searchUserIdFilter.length === 0 && assignmentIdFilter.length === 0) {
+        return NextResponse.json({ submissions: [], total: 0, page, limit, totalPages: 0, counts: { total: 0, submitted: 0, needs_revision: 0, approved: 0 } });
       }
     }
 
     // Apply all non-status filters shared by every query below
     const applySharedFilters = (query: any, withStatus: boolean) => {
+      // Scope (org_admin / organization / group) is always ANDed
       if (allowedUserIds !== null) {
-        if (allowedUserIds.length === 0) {
-          // No user matches; only relevant when there are no assignment matches either (handled above)
-          query = query.eq('user_id', '00000000-0000-0000-0000-000000000000');
-        } else {
-          query = query.in('user_id', allowedUserIds);
-        }
+        query = query.in('user_id', allowedUserIds);
       }
       if (assignmentId && assignmentId !== 'all') {
         query = query.eq('assignment_id', parseInt(assignmentId));
-      } else if (assignmentIdFilter) {
-        query = query.in('assignment_id', assignmentIdFilter);
+      }
+      // Free-text search: user matches OR assignment-title matches
+      if (search) {
+        const hasUsers = searchUserIdFilter.length > 0;
+        const hasAssignments = assignmentIdFilter.length > 0;
+        if (hasUsers && hasAssignments) {
+          query = query.or(`user_id.in.(${searchUserIdFilter.join(',')}),assignment_id.in.(${assignmentIdFilter.join(',')})`);
+        } else if (hasUsers) {
+          query = query.in('user_id', searchUserIdFilter);
+        } else if (hasAssignments) {
+          query = query.in('assignment_id', assignmentIdFilter);
+        }
       }
       if (withStatus && status && status !== 'all' && status !== 'with_comments') {
         query = query.eq('status', status);
